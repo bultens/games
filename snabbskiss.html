@@ -1,0 +1,1986 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Snabbskiss – Sällskapsspel</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F6F4EF;
+      color: #1C1917;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+
+    /* Mjuka animeringar */
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.95) translateY(6px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes pulseUrgent {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+    .animate-urgent {
+      animation: pulseUrgent 0.8s ease-in-out infinite;
+    }
+
+    /* Regnbågsbakgrund för Valfri-rutor */
+    .bg-valfri {
+      background: linear-gradient(135deg, #EC4899 0%, #8B5CF6 50%, #3B82F6 100%);
+    }
+    .bg-valfri-soft {
+      background: linear-gradient(135deg, #FDF2F8 0%, #F5F3FF 50%, #EFF6FF 100%);
+    }
+
+    /* Cirkulär timer-ring */
+    .timer-ring-circle {
+      transition: stroke-dashoffset 0.1s linear, stroke 0.3s ease;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    /* Dölj scrollbar men tillåt scroll */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Konfetti på vinstskärmen */
+    @keyframes confettiFall {
+      0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(320px) rotate(540deg); opacity: 0; }
+    }
+    .confetti-piece {
+      position: absolute;
+      width: 9px;
+      height: 14px;
+      border-radius: 2px;
+      animation: confettiFall 2.6s ease-in infinite;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center items-start sm:py-6 sm:px-4">
+
+  <!-- Huvudcontainer (Mobil-först, max 480px på desktop) -->
+  <div id="app-shell" class="w-full max-w-[480px] min-h-screen sm:min-h-[820px] sm:rounded-3xl bg-[#FAF8F5] sm:shadow-2xl sm:border sm:border-stone-200/80 flex flex-col relative overflow-hidden">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-[#FAF8F5]/90 backdrop-blur-md border-b border-stone-200/70 px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-sm text-white font-black text-lg select-none">
+          ✏️
+        </div>
+        <div>
+          <h1 class="font-extrabold text-stone-900 leading-tight tracking-tight text-lg">Snabbskiss</h1>
+          <p id="header-subtitle" class="text-[11px] font-medium text-stone-500 leading-none mt-0.5">Sällskapsspel</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <!-- Ljud på/av -->
+        <button id="btn-sound" onclick="toggleSound()" aria-label="Växla ljud" class="w-10 h-10 rounded-xl bg-white border border-stone-200/80 shadow-sm flex items-center justify-center text-stone-700 hover:bg-stone-50 active:scale-95 transition">
+          <span id="icon-sound" class="text-lg">🔊</span>
+        </button>
+        <!-- Menyknapp -->
+        <button id="btn-menu" onclick="openMenu()" aria-label="Meny" class="w-10 h-10 rounded-xl bg-white border border-stone-200/80 shadow-sm flex items-center justify-center text-stone-700 hover:bg-stone-50 active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Dynamiskt huvudinnehåll -->
+    <main id="main-content" class="flex-1 flex flex-col p-4 pb-8 overflow-y-auto">
+      <!-- Renderas via JS -->
+    </main>
+
+    <!-- Toast-meddelande -->
+    <div id="toast" class="pointer-events-none fixed sm:absolute bottom-5 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-all duration-300 translate-y-3 w-[90%] max-w-[420px]">
+      <div id="toast-inner" class="bg-stone-900 text-white text-sm font-semibold px-4 py-3 rounded-2xl shadow-xl text-center">
+        Meddelande
+      </div>
+    </div>
+
+    <!-- Meny-modal -->
+    <div id="menu-modal" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="bg-white w-full max-w-[440px] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-pop">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-extrabold text-stone-900">Meny &amp; Regler</h2>
+          <button onclick="closeMenu()" class="w-9 h-9 rounded-full bg-stone-100 text-stone-600 flex items-center justify-center font-bold hover:bg-stone-200">✕</button>
+        </div>
+
+        <div class="space-y-3 text-sm text-stone-600 bg-stone-50 p-4 rounded-2xl border border-stone-100 mb-4">
+          <p><strong class="text-stone-900">Så funkar det:</strong> Stå på en kategoriruta, välj ett <span class="text-emerald-700 font-semibold">Lätt (3p)</span> eller <span class="text-orange-700 font-semibold">Svårt (5p)</span> ord och rita innan tiden går ut.</p>
+          <ul class="list-disc pl-4 space-y-1 text-xs">
+            <li><strong>Rätt innan tiden går ut:</strong> Gissaren får <strong>2p</strong> och ritaren får kortets poäng (<strong>3p</strong> eller <strong>5p</strong>).</li>
+            <li><strong>Tiden ute:</strong> Ge <strong>första bokstaven</strong> som ledtråd! Gissar någon då får gissaren <strong>1p</strong> och ritaren <strong>2p</strong>.</li>
+            <li><strong>Valfri-ruta (om påslaget):</strong> Du får själv välja kategori inför din runda.</li>
+          </ul>
+        </div>
+
+        <div class="space-y-2.5" id="menu-actions">
+          <!-- Fylls dynamiskt -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Bekräftelse-modal (ersätter window.confirm) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-[360px] rounded-3xl p-5 shadow-2xl animate-pop">
+        <h3 id="confirm-title" class="text-lg font-extrabold text-stone-900 mb-1.5">Är du säker?</h3>
+        <p id="confirm-text" class="text-sm text-stone-600 mb-5">Detta går inte att ångra.</p>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="closeConfirm()" class="py-3 rounded-xl bg-stone-100 text-stone-700 font-bold text-sm hover:bg-stone-200 active:scale-95 transition">Avbryt</button>
+          <button id="confirm-ok-btn" class="py-3 rounded-xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700 active:scale-95 transition">Ja, fortsätt</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. KATEGORIER & SVENSK ORDLISTA (10 KATEGORIER, 280 UNIKA ORD)
+       ========================================================================= */
+    const CATEGORIES = {
+      djur: {
+        id: 'djur',
+        name: 'Djur & Natur',
+        short: 'Djur',
+        icon: '🌿',
+        bg: 'bg-emerald-500',
+        bgSoft: 'bg-emerald-50',
+        border: 'border-emerald-200',
+        text: 'text-emerald-700',
+        badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        hex: '#10B981'
+      },
+      saker: {
+        id: 'saker',
+        name: 'Saker & Prylar',
+        short: 'Saker',
+        icon: '🎒',
+        bg: 'bg-blue-500',
+        bgSoft: 'bg-blue-50',
+        border: 'border-blue-200',
+        text: 'text-blue-700',
+        badge: 'bg-blue-100 text-blue-800 border-blue-200',
+        hex: '#3B82F6'
+      },
+      gora: {
+        id: 'gora',
+        name: 'Göra & Handlingar',
+        short: 'Göra',
+        icon: '🏃',
+        bg: 'bg-orange-500',
+        bgSoft: 'bg-orange-50',
+        border: 'border-orange-200',
+        text: 'text-orange-700',
+        badge: 'bg-orange-100 text-orange-800 border-orange-200',
+        hex: '#F97316'
+      },
+      platser: {
+        id: 'platser',
+        name: 'Platser & Miljöer',
+        short: 'Platser',
+        icon: '🗺️',
+        bg: 'bg-purple-500',
+        bgSoft: 'bg-purple-50',
+        border: 'border-purple-200',
+        text: 'text-purple-700',
+        badge: 'bg-purple-100 text-purple-800 border-purple-200',
+        hex: '#A855F7'
+      },
+      personer: {
+        id: 'personer',
+        name: 'Personer & Yrken',
+        short: 'Yrken',
+        icon: '🧑‍🚀',
+        bg: 'bg-amber-400',
+        bgSoft: 'bg-amber-50',
+        border: 'border-amber-200',
+        text: 'text-amber-800',
+        badge: 'bg-amber-100 text-amber-900 border-amber-200',
+        hex: '#F59E0B'
+      },
+      mat: {
+        id: 'mat',
+        name: 'Mat & Dryck',
+        short: 'Mat',
+        icon: '🍕',
+        bg: 'bg-red-500',
+        bgSoft: 'bg-red-50',
+        border: 'border-red-200',
+        text: 'text-red-700',
+        badge: 'bg-red-100 text-red-800 border-red-200',
+        hex: '#EF4444'
+      },
+      sport: {
+        id: 'sport',
+        name: 'Sport & Fritid',
+        short: 'Sport',
+        icon: '⚽',
+        bg: 'bg-teal-500',
+        bgSoft: 'bg-teal-50',
+        border: 'border-teal-200',
+        text: 'text-teal-700',
+        badge: 'bg-teal-100 text-teal-800 border-teal-200',
+        hex: '#14B8A6'
+      },
+      kultur: {
+        id: 'kultur',
+        name: 'Film, Musik & Kultur',
+        short: 'Kultur',
+        icon: '🎬',
+        bg: 'bg-pink-500',
+        bgSoft: 'bg-pink-50',
+        border: 'border-pink-200',
+        text: 'text-pink-700',
+        badge: 'bg-pink-100 text-pink-800 border-pink-200',
+        hex: '#EC4899'
+      },
+      teknik: {
+        id: 'teknik',
+        name: 'Teknik & Fordon',
+        short: 'Teknik',
+        icon: '🚀',
+        bg: 'bg-indigo-500',
+        bgSoft: 'bg-indigo-50',
+        border: 'border-indigo-200',
+        text: 'text-indigo-700',
+        badge: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+        hex: '#6366F1'
+      },
+      vardag: {
+        id: 'vardag',
+        name: 'Kläder, Kropp & Vardag',
+        short: 'Vardag',
+        icon: '🧥',
+        bg: 'bg-cyan-600',
+        bgSoft: 'bg-cyan-50',
+        border: 'border-cyan-200',
+        text: 'text-cyan-800',
+        badge: 'bg-cyan-100 text-cyan-900 border-cyan-200',
+        hex: '#0891B2'
+      },
+      valfri: {
+        id: 'valfri',
+        name: 'Valfri kategori',
+        short: 'Valfri',
+        icon: '✨',
+        bg: 'bg-valfri',
+        bgSoft: 'bg-valfri-soft',
+        border: 'border-pink-200',
+        text: 'text-pink-700',
+        badge: 'bg-pink-100 text-pink-800 border-pink-200',
+        hex: '#EC4899'
+      }
+    };
+
+    const ALL_CATEGORY_IDS = [
+      'djur', 'saker', 'gora', 'platser', 'personer',
+      'mat', 'sport', 'kultur', 'teknik', 'vardag'
+    ];
+
+    const WORD_BANK = {
+      djur: {
+        easy: [
+          'Katt', 'Hund', 'Älg', 'Pingvin', 'Solros', 'Blixt', 'Regnbåge',
+          'Fjäril', 'Giraff', 'Elefant', 'Haj', 'Uggla', 'Kaktus', 'Vulkan'
+        ],
+        hard: [
+          'Kameleont', 'Köttätande växt', 'Norrsken', 'Tidvatten', 'Flyttfågel', 'Bäverdamm', 'Solförmörkelse',
+          'Myrstack', 'Korallrev', 'Sjöborre', 'Sengångare', 'Bönsyrsa', 'Skogsbrand', 'Snöskred'
+        ]
+      },
+      saker: {
+        easy: [
+          'Paraply', 'Tandborste', 'Ryggsäck', 'Glasögon', 'Nyckel', 'Sax', 'Stege',
+          'Hammare', 'Kudde', 'Lampa', 'Klocka', 'Tält', 'Stol', 'Kaffekopp'
+        ],
+        hard: [
+          'Källsortering', 'Brandvarnare', 'Vattenpass', 'Timglas', 'Korkskruv', 'Kompass', 'Kikare',
+          'Hängmatta', 'Skottkärra', 'Termometer', 'Kassaskåp', 'Skohorn', 'Skarvsladd', 'Vitlökspress'
+        ]
+      },
+      gora: {
+        easy: [
+          'Simma', 'Sova', 'Fiska', 'Baka', 'Dansa', 'Sjunga', 'Läsa',
+          'Hoppa rep', 'Gråta', 'Skratta', 'Måla', 'Klättra', 'Vinka', 'Städa'
+        ],
+        hard: [
+          'Prokrastinera', 'Fickparkera', 'Pruta', 'Jonglera', 'Skvallra', 'Meditera', 'Gå i sömnen',
+          'Tjuvkika', 'Vissla', 'Försova sig', 'Hicka', 'Skotta snö', 'Knyta slips', 'Gå på lina'
+        ]
+      },
+      platser: {
+        easy: [
+          'Strand', 'Skola', 'Sjukhus', 'Bio', 'Kök', 'Lekplats', 'Skog',
+          'Öken', 'Slott', 'Bro', 'Kyrka', 'Bondgård', 'Bibliotek', 'Fyrtorn'
+        ],
+        hard: [
+          'Rondell', 'Återvinningscentral', 'Bastu', 'Tullkontroll', 'Rymdstation', 'Biltvätt', 'Väntrum',
+          'Vindsvåning', 'Bensinstation', 'Nöjesfält', 'Akvarium', 'Växthus', 'Domstol', 'Parkeringshus'
+        ]
+      },
+      personer: {
+        easy: [
+          'Brandman', 'Kock', 'Clown', 'Pirat', 'Polis', 'Läkare', 'Astronaut',
+          'Kung', 'Prinsessa', 'Trollkarl', 'Häxa', 'Tomten', 'Ninja', 'Cowboy'
+        ],
+        hard: [
+          'Arkitekt', 'Domare', 'Spion', 'Veterinär', 'Influenser', 'Detektiv', 'Dirigent',
+          'Arkeolog', 'Bibliotekarie', 'Elektriker', 'Journalist', 'Psykolog', 'Rörmokare', 'Skulptör'
+        ]
+      },
+      mat: {
+        easy: [
+          'Pizza', 'Glass', 'Kanelbulle', 'Banan', 'Pannkaka', 'Ost', 'Äpple',
+          'Korv med bröd', 'Tårta', 'Popcorn', 'Kaffe', 'Morot', 'Vattenmelon', 'Hamburgare'
+        ],
+        hard: [
+          'Sushi', 'Surströmming', 'Smörgåstårta', 'Kronärtskocka', 'Fondue', 'Espressomaskin', 'Avokadomacka',
+          'Räkmacka', 'Chilipeppar', 'Saffran', 'Kräftskiva', 'Julbord', 'Kombucha', 'Pesto'
+        ]
+      },
+      sport: {
+        easy: [
+          'Fotboll', 'Simning', 'Skidor', 'Tennis', 'Bowling', 'Cykling', 'Golf',
+          'Skridskor', 'Boxning', 'Basket', 'Ridning', 'Kajak', 'Pilbåge', 'Fiske'
+        ],
+        hard: [
+          'Curling', 'Stavhopp', 'Fäktning', 'Orientering', 'Triathlon', 'Vattenpolo', 'Konståkning',
+          'Bågskytte', 'Skidskytte', 'Kitesurfing', 'Klättervägg', 'Diskuskastning', 'Roddtävling', 'Parkour'
+        ]
+      },
+      kultur: {
+        easy: [
+          'Gitarr', 'Piano', 'Trummor', 'Mikrofon', 'Bok', 'Teater', 'Cirkus',
+          'Opera', 'Staty', 'Tavla', 'Krona', 'Trollspö', 'Spöke', 'Drake'
+        ],
+        hard: [
+          'Symfoniorkester', 'Oscarsgala', 'Röda mattan', 'Regissör', 'Pantomim', 'Koreografi', 'Graffiti',
+          'Serietidning', 'Ljudbok', 'Standup-komik', 'Marionettdocka', 'Karikatyr', 'Musikal', 'Skuggteater'
+        ]
+      },
+      teknik: {
+        easy: [
+          'Bil', 'Flygplan', 'Tåg', 'Cykel', 'Båt', 'Raket', 'Robot',
+          'Dator', 'Mobiltelefon', 'Helikopter', 'Buss', 'Traktor', 'Ubåt', 'Hörlurar'
+        ],
+        hard: [
+          'Drönare', 'Elsparkcykel', 'Satellit', '3D-skrivare', 'VR-glasögon', 'Solpanel', 'Vindkraftverk',
+          'Luftballong', 'Gaffeltruck', 'Snöskoter', 'Rulltrappa', 'Mikrovågsugn', 'Laddstolpe', 'Spårvagn'
+        ]
+      },
+      vardag: {
+        easy: [
+          'Mössa', 'Strumpa', 'Skor', 'Jacka', 'Halsduk', 'Handskar', 'Kjol',
+          'Öga', 'Hand', 'Tand', 'Näsa', 'Skägg', 'Hjärta', 'Säng'
+        ],
+        hard: [
+          'Regnkappa', 'Gummistövel', 'Fluga', 'Hängslen', 'Baddräkt', 'Sovmask', 'Ögonbryn',
+          'Armbåge', 'Knäskål', 'Fingeravtryck', 'Blixtlås', 'Tvättkorg', 'Strykjärn', 'Klädnypa'
+        ]
+      }
+    };
+
+    const PLAYER_COLORS = [
+      '#EF4444', '#3B82F6', '#10B981', '#F59E0B', '#8B5CF6',
+      '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1'
+    ];
+
+    /* =========================================================================
+       2. LJUD (WEB AUDIO API) & SCREEN WAKE LOCK
+       ========================================================================= */
+    let audioCtx = null;
+    let wakeLock = null;
+
+    function initAudio() {
+      try {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {
+        console.warn('Web Audio ej tillgängligt:', e);
+      }
+    }
+
+    function playTone(freq, duration, type = 'sine', volume = 0.25, delay = 0) {
+      if (!state.settings.sound) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + delay);
+        osc.stop(audioCtx.currentTime + delay + duration);
+      } catch (e) {}
+    }
+
+    const SFX = {
+      tick: () => playTone(660, 0.08, 'sine', 0.18),
+      prepTick: () => playTone(520, 0.09, 'triangle', 0.2),
+      start: () => {
+        playTone(523.25, 0.12, 'triangle', 0.25, 0);
+        playTone(783.99, 0.22, 'triangle', 0.28, 0.1);
+      },
+      timeUp: () => {
+        playTone(440, 0.18, 'sawtooth', 0.22, 0);
+        playTone(349.23, 0.18, 'sawtooth', 0.22, 0.2);
+        playTone(261.63, 0.45, 'sawtooth', 0.25, 0.4);
+      },
+      success: () => {
+        playTone(523.25, 0.1, 'sine', 0.22, 0);
+        playTone(659.25, 0.1, 'sine', 0.22, 0.09);
+        playTone(783.99, 0.22, 'sine', 0.25, 0.18);
+      },
+      win: () => {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          playTone(f, 0.22, 'triangle', 0.25, i * 0.12);
+        });
+      }
+    };
+
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) {}
+    }
+
+    function releaseWakeLock() {
+      try {
+        if (wakeLock) {
+          wakeLock.release();
+          wakeLock = null;
+        }
+      } catch (e) {}
+    }
+
+    /* =========================================================================
+       3. APPLIKATIONSTILLSTÅND & LOCALSTORAGE
+       ========================================================================= */
+    const STORAGE_KEY = 'rita_gissa_state_v1';
+
+    function createDefaultState() {
+      const usedWords = {};
+      ALL_CATEGORY_IDS.forEach(id => { usedWords[id] = { easy: [], hard: [] }; });
+
+      return {
+        screen: 'setup', // setup | turn | choose_category | choose_word | ready | prep | drawing | clue | who_guessed | winner
+        settings: {
+          targetScore: 30,
+          drawTime: 60,
+          prepTime: 0,
+          sound: true,
+          selectedCategories: ['djur', 'saker', 'gora', 'platser', 'personer'],
+          includeValfri: true
+        },
+        setupPlayers: [
+          { name: 'Anna', color: PLAYER_COLORS[0] },
+          { name: 'Erik', color: PLAYER_COLORS[1] },
+          { name: 'Maja', color: PLAYER_COLORS[2] }
+        ],
+        players: [], // { id, name, score, color }
+        currentPlayerIndex: 0,
+        turnView: 'board', // board | list
+        usedWords,
+        activeRound: null,
+        history: [], // Stack för "Ångra senaste rundan"
+        winnerId: null
+      };
+    }
+
+    let state = createDefaultState();
+    let timerInterval = null;
+    let lastBeepSecond = null;
+    let confirmCallback = null;
+    let openColorPickerIdx = null;
+    let toastTimeout = null;
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Kunde inte spara till localStorage:', e);
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const def = createDefaultState();
+          state = {
+            ...def,
+            ...parsed,
+            settings: { ...def.settings, ...(parsed.settings || {}) },
+            usedWords: { ...def.usedWords, ...(parsed.usedWords || {}) }
+          };
+
+          // Säkerställ att alla 10 kategorier finns i usedWords
+          ALL_CATEGORY_IDS.forEach(id => {
+            if (!state.usedWords[id]) {
+              state.usedWords[id] = { easy: [], hard: [] };
+            }
+          });
+
+          // Säkerställ 3–5 giltiga kategorier
+          if (
+            !Array.isArray(state.settings.selectedCategories) ||
+            state.settings.selectedCategories.length < 3 ||
+            state.settings.selectedCategories.length > 5
+          ) {
+            state.settings.selectedCategories = def.settings.selectedCategories;
+          }
+
+          // Bakåtkompatibilitet: konvertera gamla spelarnamn (strängar) till { name, color }
+          if (Array.isArray(state.setupPlayers)) {
+            state.setupPlayers = state.setupPlayers.map((p, i) =>
+              typeof p === 'string'
+                ? { name: p, color: PLAYER_COLORS[i % PLAYER_COLORS.length] }
+                : { name: p.name || 'Spelare', color: p.color || PLAYER_COLORS[i % PLAYER_COLORS.length] }
+            );
+          }
+
+          // Om man laddar om mitt i en aktiv timer, backa säkert till "ready" eller "turn"
+          if (state.screen === 'prep' || state.screen === 'drawing') {
+            state.screen = state.activeRound ? 'ready' : 'turn';
+          }
+        }
+      } catch (e) {
+        console.warn('Kunde inte ladda sparat tillstånd:', e);
+        state = createDefaultState();
+      }
+    }
+
+    /* =========================================================================
+       4. HJÄLPFUNKTIONER (SPELPLAN, ORD, FORMAT)
+       ========================================================================= */
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getInitials(name) {
+      const parts = String(name || '?').trim().split(/\s+/);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+      }
+      return String(name || '?').trim().slice(0, 2).toUpperCase();
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const inner = document.getElementById('toast-inner');
+      if (!toast || !inner) return;
+      inner.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-3');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-3');
+      }, 2400);
+    }
+
+    function getSquareCategoryId(score) {
+      const cats = state.settings.selectedCategories;
+      const n = cats.length;
+      if (n === 0) return 'djur';
+
+      if (score <= 0) {
+        return cats[0];
+      }
+
+      if (state.settings.includeValfri) {
+        const cycleLen = n + 1;
+        const pos = (score - 1) % cycleLen;
+        if (pos === n) return 'valfri';
+        return cats[pos];
+      } else {
+        return cats[(score - 1) % n];
+      }
+    }
+
+    function getCategory(catId) {
+      return CATEGORIES[catId] || CATEGORIES.djur;
+    }
+
+    function pickRandomWord(catId, difficulty) {
+      const bank = WORD_BANK[catId]?.[difficulty] || ['Katt'];
+      if (!state.usedWords[catId]) {
+        state.usedWords[catId] = { easy: [], hard: [] };
+      }
+      let used = state.usedWords[catId][difficulty] || [];
+      let available = bank.filter(w => !used.includes(w));
+
+      if (available.length === 0) {
+        state.usedWords[catId][difficulty] = [];
+        available = [...bank];
+      }
+
+      const word = available[Math.floor(Math.random() * available.length)];
+      state.usedWords[catId][difficulty].push(word);
+      return word;
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.ceil(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      if (m > 0) {
+        return `${m}:${r.toString().padStart(2, '0')}`;
+      }
+      return `${r}`;
+    }
+
+    /* =========================================================================
+       5. SPELFLÖDE & INTERAKTIONER
+       ========================================================================= */
+    function toggleSound() {
+      state.settings.sound = !state.settings.sound;
+      if (state.settings.sound) {
+        initAudio();
+        SFX.tick();
+      }
+      saveState();
+      updateHeader();
+    }
+
+    function addSetupPlayer() {
+      const input = document.getElementById('player-name-input');
+      if (!input) return;
+      const name = input.value.trim();
+      if (!name) return;
+      if (state.setupPlayers.length >= 10) {
+        showToast('Max 10 spelare!');
+        return;
+      }
+      const usedColors = state.setupPlayers.map(p => p.color);
+      const nextColor =
+        PLAYER_COLORS.find(c => !usedColors.includes(c)) ||
+        PLAYER_COLORS[state.setupPlayers.length % PLAYER_COLORS.length];
+      state.setupPlayers.push({ name, color: nextColor });
+      input.value = '';
+      saveState();
+      render();
+      setTimeout(() => document.getElementById('player-name-input')?.focus(), 20);
+    }
+
+    function removeSetupPlayer(idx) {
+      state.setupPlayers.splice(idx, 1);
+      if (openColorPickerIdx === idx) {
+        openColorPickerIdx = null;
+      } else if (openColorPickerIdx !== null && openColorPickerIdx > idx) {
+        openColorPickerIdx--;
+      }
+      saveState();
+      render();
+    }
+
+    function toggleColorPicker(idx) {
+      openColorPickerIdx = openColorPickerIdx === idx ? null : idx;
+      render();
+    }
+
+    function setSetupPlayerColor(idx, color) {
+      if (!state.setupPlayers[idx]) return;
+      state.setupPlayers[idx].color = color;
+      openColorPickerIdx = null;
+      SFX.tick();
+      saveState();
+      render();
+    }
+
+    function toggleCategory(catId) {
+      const sel = state.settings.selectedCategories;
+      const idx = sel.indexOf(catId);
+      if (idx >= 0) {
+        sel.splice(idx, 1);
+      } else {
+        if (sel.length >= 5) {
+          showToast('Max 5 kategorier kan väljas.');
+          return;
+        }
+        sel.push(catId);
+      }
+      SFX.tick();
+      saveState();
+      render();
+    }
+
+    function randomizeCategories() {
+      const shuffled = [...ALL_CATEGORY_IDS].sort(() => Math.random() - 0.5);
+      state.settings.selectedCategories = shuffled.slice(0, 5);
+      SFX.tick();
+      saveState();
+      render();
+      showToast('Slumpade 5 kategorier!');
+    }
+
+    function toggleIncludeValfri() {
+      state.settings.includeValfri = !state.settings.includeValfri;
+      SFX.tick();
+      saveState();
+      render();
+    }
+
+    function setSetting(key, val) {
+      state.settings[key] = val;
+      SFX.tick();
+      saveState();
+      render();
+    }
+
+    function startNewGame() {
+      if (state.setupPlayers.length < 2) {
+        showToast('Lägg till minst 2 spelare.');
+        return;
+      }
+      if (state.settings.selectedCategories.length < 3 || state.settings.selectedCategories.length > 5) {
+        showToast('Välj mellan 3 och 5 kategorier innan du startar.');
+        return;
+      }
+      initAudio();
+      openColorPickerIdx = null;
+      state.players = state.setupPlayers.map((p, i) => ({
+        id: 'p_' + Date.now() + '_' + i,
+        name: p.name,
+        score: 0,
+        color: p.color || PLAYER_COLORS[i % PLAYER_COLORS.length]
+      }));
+      state.currentPlayerIndex = 0;
+      state.history = [];
+      state.activeRound = null;
+      state.winnerId = null;
+      state.screen = 'turn';
+      saveState();
+      render();
+    }
+
+    function setTurnView(view) {
+      state.turnView = view;
+      saveState();
+      render();
+    }
+
+    function beginTurn() {
+      initAudio();
+      const player = state.players[state.currentPlayerIndex];
+      const squareCatId = getSquareCategoryId(player.score);
+
+      if (squareCatId === 'valfri') {
+        state.activeRound = {
+          drawerId: player.id,
+          squareCatId: 'valfri',
+          chosenCatId: null,
+          easyWord: null,
+          hardWord: null,
+          selectedWord: null,
+          selectedPoints: null,
+          selectedDiff: null,
+          showWord: false,
+          usedClue: false,
+          endTime: null
+        };
+        state.screen = 'choose_category';
+        saveState();
+        render();
+      } else {
+        openWordChoiceForCategory(squareCatId);
+      }
+    }
+
+    function openWordChoiceForCategory(catId) {
+      const player = state.players[state.currentPlayerIndex];
+      const easyWord = pickRandomWord(catId, 'easy');
+      const hardWord = pickRandomWord(catId, 'hard');
+      state.activeRound = {
+        drawerId: player.id,
+        squareCatId: getSquareCategoryId(player.score),
+        chosenCatId: catId,
+        easyWord,
+        hardWord,
+        selectedWord: null,
+        selectedPoints: null,
+        selectedDiff: null,
+        showWord: false,
+        usedClue: false,
+        endTime: null
+      };
+      state.screen = 'choose_word';
+      saveState();
+      render();
+    }
+
+    function swapWords() {
+      if (!state.activeRound) return;
+      const catId = state.activeRound.chosenCatId;
+      state.activeRound.easyWord = pickRandomWord(catId, 'easy');
+      state.activeRound.hardWord = pickRandomWord(catId, 'hard');
+      SFX.tick();
+      saveState();
+      render();
+      showToast('Nya ord dragna!');
+    }
+
+    function selectWord(diff) {
+      if (!state.activeRound) return;
+      state.activeRound.selectedDiff = diff;
+      state.activeRound.selectedWord = diff === 'easy' ? state.activeRound.easyWord : state.activeRound.hardWord;
+      state.activeRound.selectedPoints = diff === 'easy' ? 3 : 5;
+      state.activeRound.showWord = false;
+      state.screen = 'ready';
+      SFX.tick();
+      saveState();
+      render();
+    }
+
+    function togglePeekWord() {
+      if (!state.activeRound) return;
+      state.activeRound.showWord = !state.activeRound.showWord;
+      // Uppdatera bara peek-boxen om vi är i drawing för att inte störa timern
+      if (state.screen === 'drawing') {
+        const box = document.getElementById('drawing-peek-area');
+        if (box) {
+          box.innerHTML = renderDrawingPeekInner();
+          return;
+        }
+      }
+      render();
+    }
+
+    function startRoundTimer() {
+      initAudio();
+      requestWakeLock();
+      if (state.settings.prepTime > 0) {
+        startPrepCountdown();
+      } else {
+        startDrawCountdown();
+      }
+    }
+
+    function stopTimers() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      lastBeepSecond = null;
+    }
+
+    function startPrepCountdown() {
+      stopTimers();
+      state.screen = 'prep';
+      const duration = state.settings.prepTime;
+      state.activeRound.endTime = Date.now() + duration * 1000;
+      lastBeepSecond = duration;
+      SFX.prepTick();
+      render();
+
+      timerInterval = setInterval(() => {
+        const remaining = (state.activeRound.endTime - Date.now()) / 1000;
+        const secCeil = Math.ceil(remaining);
+
+        const numEl = document.getElementById('prep-timer-number');
+        if (numEl) numEl.textContent = Math.max(0, secCeil);
+
+        if (secCeil !== lastBeepSecond && secCeil > 0) {
+          lastBeepSecond = secCeil;
+          SFX.prepTick();
+        }
+
+        if (remaining <= 0) {
+          stopTimers();
+          startDrawCountdown();
+        }
+      }, 100);
+    }
+
+    function startDrawCountdown() {
+      stopTimers();
+      state.screen = 'drawing';
+      state.activeRound.showWord = false;
+      state.activeRound.usedClue = false;
+      const duration = state.settings.drawTime;
+      state.activeRound.endTime = Date.now() + duration * 1000;
+      lastBeepSecond = duration;
+      SFX.start();
+      render();
+
+      const radius = 84;
+      const circumference = 2 * Math.PI * radius;
+
+      timerInterval = setInterval(() => {
+        const remaining = (state.activeRound.endTime - Date.now()) / 1000;
+        const clamped = Math.max(0, remaining);
+        const secCeil = Math.ceil(clamped);
+
+        const textEl = document.getElementById('draw-timer-text');
+        const circleEl = document.getElementById('draw-timer-circle');
+        const wrapEl = document.getElementById('draw-timer-wrap');
+
+        if (textEl) textEl.textContent = formatTime(clamped);
+        if (circleEl) {
+          const progress = clamped / duration;
+          circleEl.style.strokeDashoffset = circumference * (1 - progress);
+          if (clamped <= 10) {
+            circleEl.style.stroke = '#EF4444';
+          } else if (clamped <= 20) {
+            circleEl.style.stroke = '#F59E0B';
+          } else {
+            circleEl.style.stroke = '#10B981';
+          }
+        }
+        if (wrapEl) {
+          if (clamped <= 10) {
+            wrapEl.classList.add('animate-urgent');
+          } else {
+            wrapEl.classList.remove('animate-urgent');
+          }
+        }
+
+        if (secCeil !== lastBeepSecond && secCeil <= 5 && secCeil > 0) {
+          lastBeepSecond = secCeil;
+          SFX.tick();
+        }
+
+        if (remaining <= 0) {
+          stopTimers();
+          SFX.timeUp();
+          state.activeRound.usedClue = true;
+          state.screen = 'clue';
+          saveState();
+          render();
+        }
+      }, 100);
+    }
+
+    function guessedCorrectly(usedClue) {
+      stopTimers();
+      releaseWakeLock();
+      state.activeRound.usedClue = usedClue;
+      state.screen = 'who_guessed';
+      SFX.success();
+      saveState();
+      render();
+    }
+
+    function nobodyGuessed() {
+      stopTimers();
+      releaseWakeLock();
+      pushHistorySnapshot('Ingen gissade rätt (0p)');
+      advanceToNextTurn();
+      showToast('Ingen poäng denna runda – nästa tur!');
+    }
+
+    function awardPointsToGuesser(guesserId) {
+      const round = state.activeRound;
+      if (!round) return;
+
+      const drawer = state.players.find(p => p.id === round.drawerId);
+      const guesser = state.players.find(p => p.id === guesserId);
+      if (!drawer || !guesser) return;
+
+      const guesserPts = round.usedClue ? 1 : 2;
+      const drawerPts = round.usedClue ? 2 : round.selectedPoints;
+
+      pushHistorySnapshot(`${guesser.name} (+${guesserPts}p) & ${drawer.name} (+${drawerPts}p)`);
+
+      guesser.score += guesserPts;
+      drawer.score += drawerPts;
+
+      // Kontrollera om någon nått målpoängen
+      const target = state.settings.targetScore;
+      const winners = state.players.filter(p => p.score >= target);
+
+      if (winners.length > 0) {
+        winners.sort((a, b) => b.score - a.score);
+        state.winnerId = winners[0].id;
+        state.activeRound = null;
+        state.screen = 'winner';
+        SFX.win();
+        saveState();
+        render();
+      } else {
+        showToast(`${guesser.name} +${guesserPts}p • ${drawer.name} +${drawerPts}p`);
+        advanceToNextTurn();
+      }
+    }
+
+    function pushHistorySnapshot(label) {
+      state.history.push({
+        label,
+        players: state.players.map(p => ({ ...p })),
+        currentPlayerIndex: state.currentPlayerIndex
+      });
+      if (state.history.length > 15) {
+        state.history.shift();
+      }
+    }
+
+    function undoLastRound() {
+      if (!state.history || state.history.length === 0) return;
+      const last = state.history.pop();
+      state.players = last.players;
+      state.currentPlayerIndex = last.currentPlayerIndex;
+      state.activeRound = null;
+      state.winnerId = null;
+      state.screen = 'turn';
+      SFX.tick();
+      saveState();
+      render();
+      showToast('Ångrade senaste rundan!');
+    }
+
+    function advanceToNextTurn() {
+      state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+      state.activeRound = null;
+      state.screen = 'turn';
+      saveState();
+      render();
+    }
+
+    function playAgainSamePlayers() {
+      state.setupPlayers = state.players.map(p => ({ name: p.name, color: p.color }));
+      startNewGame();
+    }
+
+    function goToSetup() {
+      stopTimers();
+      releaseWakeLock();
+      state.screen = 'setup';
+      state.activeRound = null;
+      saveState();
+      render();
+    }
+
+    /* =========================================================================
+       6. MENY & BEKRÄFTELSE-MODALER
+       ========================================================================= */
+    function openMenu() {
+      const modal = document.getElementById('menu-modal');
+      const actions = document.getElementById('menu-actions');
+      if (!modal || !actions) return;
+
+      const isPlaying = state.screen !== 'setup';
+      actions.innerHTML = `
+        ${isPlaying ? `
+          <button onclick="closeMenu(); confirmAction('Avsluta pågående spel?', 'Du återvänder till startskärmen och poängen nollställs.', () => goToSetup())"
+            class="w-full py-3.5 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 font-bold text-sm hover:bg-rose-100 active:scale-[0.99] transition">
+            🚪 Avsluta &amp; gå till startskärm
+          </button>
+        ` : ''}
+        <button onclick="closeMenu(); confirmAction('Nollställ använda ord?', 'Alla ord i ordlistan blir tillgängliga igen.', () => { ALL_CATEGORY_IDS.forEach(id => { state.usedWords[id] = { easy: [], hard: [] }; }); saveState(); showToast('Ordlistan återställd!'); })"
+          class="w-full py-3.5 rounded-2xl bg-stone-100 text-stone-700 font-bold text-sm hover:bg-stone-200 active:scale-[0.99] transition">
+          🔄 Återställ använda ord
+        </button>
+        <button onclick="closeMenu()"
+          class="w-full py-3.5 rounded-2xl bg-stone-900 text-white font-bold text-sm hover:bg-stone-800 active:scale-[0.99] transition">
+          Stäng
+        </button>
+      `;
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeMenu() {
+      document.getElementById('menu-modal')?.classList.add('hidden');
+    }
+
+    function confirmAction(title, text, onOk) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-text').textContent = text;
+      confirmCallback = onOk;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirm() {
+      document.getElementById('confirm-modal')?.classList.add('hidden');
+      confirmCallback = null;
+    }
+
+    document.getElementById('confirm-ok-btn')?.addEventListener('click', () => {
+      const cb = confirmCallback;
+      closeConfirm();
+      if (typeof cb === 'function') cb();
+    });
+
+    /* =========================================================================
+       7. RENDERING AV VYER
+       ========================================================================= */
+    function updateHeader() {
+      const iconSound = document.getElementById('icon-sound');
+      if (iconSound) iconSound.textContent = state.settings.sound ? '🔊' : '🔇';
+
+      const sub = document.getElementById('header-subtitle');
+      if (sub) {
+        if (state.screen === 'setup') {
+          sub.textContent = 'Ställ in spel';
+        } else {
+          sub.textContent = `Mål: ${state.settings.targetScore}p • ${state.settings.drawTime}s`;
+        }
+      }
+    }
+
+    function render() {
+      updateHeader();
+      const main = document.getElementById('main-content');
+      if (!main) return;
+
+      switch (state.screen) {
+        case 'setup':
+          main.innerHTML = renderSetup();
+          break;
+        case 'turn':
+          main.innerHTML = renderTurn();
+          break;
+        case 'choose_category':
+          main.innerHTML = renderChooseCategory();
+          break;
+        case 'choose_word':
+          main.innerHTML = renderChooseWord();
+          break;
+        case 'ready':
+          main.innerHTML = renderReady();
+          break;
+        case 'prep':
+          main.innerHTML = renderPrep();
+          break;
+        case 'drawing':
+          main.innerHTML = renderDrawing();
+          break;
+        case 'clue':
+          main.innerHTML = renderClue();
+          break;
+        case 'who_guessed':
+          main.innerHTML = renderWhoGuessed();
+          break;
+        case 'winner':
+          main.innerHTML = renderWinner();
+          break;
+        default:
+          main.innerHTML = renderSetup();
+      }
+    }
+
+    /* --- 7.1 SETUP --- */
+    function renderSetup() {
+      const playerChips = state.setupPlayers.map((p, i) => {
+        const isPickerOpen = openColorPickerIdx === i;
+        const colorSwatches = isPickerOpen ? `
+          <div class="mt-2.5 pt-2.5 border-t border-stone-200/70 flex flex-wrap items-center justify-between gap-2 animate-pop">
+            ${PLAYER_COLORS.map(hex => {
+              const isSelected = p.color === hex;
+              return `
+                <button type="button" onclick="setSetupPlayerColor(${i}, '${hex}')" aria-label="Välj färg"
+                  class="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-black transition active:scale-90 ${isSelected ? 'ring-2 ring-offset-2 ring-stone-900 scale-110' : 'hover:scale-110'}"
+                  style="background:${hex}">
+                  ${isSelected ? '✓' : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : '';
+
+        return `
+          <div class="bg-stone-50 border border-stone-200/80 rounded-xl px-3.5 py-2.5 transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <button type="button" onclick="toggleColorPicker(${i})" title="Byt färg"
+                  class="relative w-8 h-8 rounded-full text-white text-xs font-extrabold flex items-center justify-center shadow-xs hover:scale-105 active:scale-95 transition shrink-0 ring-2 ring-white"
+                  style="background:${p.color}">
+                  ${getInitials(p.name)}
+                </button>
+                <span class="font-semibold text-stone-800 text-sm truncate">${escapeHtml(p.name)}</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="toggleColorPicker(${i})"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isPickerOpen ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-100'}">
+                  🎨 Färg
+                </button>
+                <button type="button" onclick="removeSetupPlayer(${i})" class="w-7 h-7 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition font-bold">✕</button>
+              </div>
+            </div>
+            ${colorSwatches}
+          </div>
+        `;
+      }).join('');
+
+      const selectedCats = state.settings.selectedCategories;
+      const catCount = selectedCats.length;
+      const catValid = catCount >= 3 && catCount <= 5;
+      const valfriStep = catCount + 1;
+      const valfriDesc = catValid
+        ? `Välj egen kategori på var ${valfriStep}:e ruta`
+        : 'Välj 3–5 kategorier för att se intervall';
+
+      const catGrid = ALL_CATEGORY_IDS.map(id => {
+        const c = CATEGORIES[id];
+        const isSelected = selectedCats.includes(id);
+        return `
+          <button type="button" onclick="toggleCategory('${id}')"
+            class="flex items-center gap-2 p-2.5 rounded-xl border text-left transition active:scale-[0.98] ${
+              isSelected
+                ? `${c.bgSoft} ${c.border} ring-2 ring-offset-1 ring-stone-900/15 shadow-xs`
+                : 'bg-white border-stone-200/80 opacity-65 hover:opacity-100'
+            }">
+            <span class="w-7 h-7 rounded-lg ${c.bg} text-white flex items-center justify-center text-sm shrink-0">${c.icon}</span>
+            <span class="text-xs font-bold ${isSelected ? 'text-stone-900' : 'text-stone-600'} leading-tight truncate">${c.short}</span>
+            ${isSelected ? '<span class="ml-auto text-emerald-600 font-black text-xs">✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+
+      const btnOption = (key, val, label) => {
+        const active = state.settings[key] === val;
+        return `
+          <button type="button" onclick="setSetting('${key}', ${val})"
+            class="py-2.5 rounded-xl font-bold text-sm border transition active:scale-95 ${
+              active
+                ? 'bg-stone-900 text-white border-stone-900 shadow-sm'
+                : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+            }">
+            ${label}
+          </button>
+        `;
+      };
+
+      const canStart = state.setupPlayers.length >= 2 && catValid;
+
+      return `
+        <div class="space-y-5 animate-pop">
+          <!-- Spelare -->
+          <section class="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="font-extrabold text-stone-900 text-base">Spelare</h2>
+              <span class="text-xs font-bold text-stone-400">${state.setupPlayers.length}/10</span>
+            </div>
+
+            <form onsubmit="event.preventDefault(); addSetupPlayer();" class="flex gap-2">
+              <input id="player-name-input" type="text" maxlength="18" placeholder="Lägg till spelarnamn..."
+                class="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:bg-white transition" />
+              <button type="submit"
+                class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 font-extrabold text-sm shadow-xs active:scale-95 transition">
+                + Lägg till
+              </button>
+            </form>
+
+            <div class="space-y-2">
+              ${playerChips || '<p class="text-xs text-stone-400 text-center py-2">Lägg till minst 2 spelare för att börja.</p>'}
+            </div>
+          </section>
+
+          <!-- Kategorier -->
+          <section class="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="font-extrabold text-stone-900 text-base">Kategorier (välj 3–5)</h2>
+                <p class="text-[11px] font-medium ${catValid ? 'text-emerald-600' : 'text-rose-600'}">
+                  ${catCount} valda ${catValid ? '✓' : '• välj minst 3'}
+                </p>
+              </div>
+              <button type="button" onclick="randomizeCategories()"
+                class="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs active:scale-95 transition">
+                🎲 Slumpa 5
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              ${catGrid}
+            </div>
+
+            <!-- Valfri-rutor reglage -->
+            <div class="pt-2 border-t border-stone-100 flex items-center justify-between gap-3">
+              <div>
+                <p class="text-sm font-bold text-stone-900">✨ Inkludera Valfri-rutor</p>
+                <p class="text-xs text-stone-500">${valfriDesc}</p>
+              </div>
+              <button type="button" onclick="toggleIncludeValfri()" role="switch" aria-checked="${state.settings.includeValfri}"
+                class="relative w-12 h-7 rounded-full transition-colors shrink-0 ${state.settings.includeValfri ? 'bg-stone-900' : 'bg-stone-200'}">
+                <span class="absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${state.settings.includeValfri ? 'translate-x-5' : 'translate-x-0'}"></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Spelinställningar -->
+          <section class="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-xs space-y-4">
+            <div>
+              <label class="block text-xs font-extrabold uppercase tracking-wider text-stone-500 mb-2">Målpoäng</label>
+              <div class="grid grid-cols-3 gap-2">
+                ${btnOption('targetScore', 20, '20p')}
+                ${btnOption('targetScore', 30, '30p')}
+                ${btnOption('targetScore', 40, '40p')}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-extrabold uppercase tracking-wider text-stone-500 mb-2">Rittid</label>
+              <div class="grid grid-cols-4 gap-2">
+                ${btnOption('drawTime', 45, '45s')}
+                ${btnOption('drawTime', 60, '60s')}
+                ${btnOption('drawTime', 75, '75s')}
+                ${btnOption('drawTime', 90, '90s')}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-extrabold uppercase tracking-wider text-stone-500 mb-2">Förberedelsetid (innan ritning)</label>
+              <div class="grid grid-cols-3 gap-2">
+                ${btnOption('prepTime', 0, 'Av')}
+                ${btnOption('prepTime', 5, '5 sek')}
+                ${btnOption('prepTime', 10, '10 sek')}
+              </div>
+            </div>
+          </section>
+
+          <!-- Starta spel -->
+          <button type="button" onclick="startNewGame()" ${canStart ? '' : 'disabled'}
+            class="w-full py-4 rounded-2xl font-black text-base shadow-lg transition active:scale-[0.98] ${
+              canStart
+                ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-stone-950 hover:brightness-105'
+                : 'bg-stone-200 text-stone-400 cursor-not-allowed shadow-none'
+            }">
+            Starta Snabbskiss 🚀
+          </button>
+        </div>
+      `;
+    }
+
+    /* --- 7.2 TURBYTE (SPELPLAN / POÄNGLISTA) --- */
+    function renderTurn() {
+      const player = state.players[state.currentPlayerIndex];
+      const catId = getSquareCategoryId(player.score);
+      const cat = getCategory(catId);
+      const isValfri = catId === 'valfri';
+      const lastHistory = state.history.length > 0 ? state.history[state.history.length - 1] : null;
+
+      return `
+        <div class="space-y-4 animate-pop flex-1 flex flex-col">
+          <!-- Aktiv spelare-kort -->
+          <section class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-sm space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-12 h-12 rounded-2xl text-white font-black text-base flex items-center justify-center shadow-sm shrink-0" style="background:${player.color}">
+                  ${getInitials(player.name)}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-[11px] font-extrabold uppercase tracking-wider text-stone-400">Nästa som ritar</p>
+                  <h2 class="text-xl font-black text-stone-900 truncate">${escapeHtml(player.name)}</h2>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="inline-block px-3 py-1 rounded-full bg-stone-100 text-stone-800 font-extrabold text-sm">
+                  ${player.score} / ${state.settings.targetScore}p
+                </span>
+              </div>
+            </div>
+
+            <!-- Aktuell kategori -->
+            <div class="rounded-2xl p-3.5 border ${cat.bgSoft} ${cat.border} flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl ${cat.bg} text-white flex items-center justify-center text-xl shadow-xs shrink-0">
+                ${cat.icon}
+              </div>
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider ${cat.text} opacity-80">Kategori på ruta ${player.score}</p>
+                <p class="font-extrabold text-stone-900 text-base">${cat.name}</p>
+              </div>
+            </div>
+
+            <!-- Primär CTA -->
+            <button type="button" onclick="beginTurn()"
+              class="w-full py-4 rounded-2xl font-black text-base text-white shadow-md active:scale-[0.98] transition ${isValfri ? 'bg-valfri' : 'bg-stone-900 hover:bg-stone-800'}">
+              ${isValfri ? 'Välj kategori ✨' : 'Visa mina ord 👀'}
+            </button>
+          </section>
+
+          <!-- Växla vy + Ångra -->
+          <div class="flex items-center justify-between gap-2">
+            <div class="inline-flex bg-stone-200/70 p-1 rounded-xl">
+              <button type="button" onclick="setTurnView('board')"
+                class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${state.turnView === 'board' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'}">
+                🗺️ Spelplan
+              </button>
+              <button type="button" onclick="setTurnView('list')"
+                class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${state.turnView === 'list' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'}">
+                📊 Poänglista
+              </button>
+            </div>
+
+            ${lastHistory ? `
+              <button type="button" onclick="undoLastRound()"
+                class="px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-600 hover:text-stone-900 text-xs font-bold shadow-xs active:scale-95 transition">
+                ↩️ Ångra
+              </button>
+            ` : ''}
+          </div>
+
+          <!-- Spelplan eller Poänglista -->
+          <div class="flex-1">
+            ${state.turnView === 'board' ? renderVisualBoard() : renderScoreList()}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderScoreList() {
+      const activeId = state.players[state.currentPlayerIndex]?.id;
+      const sorted = [...state.players].sort((a, b) => b.score - a.score);
+
+      return `
+        <div class="space-y-2.5">
+          ${sorted.map((p, idx) => {
+            const cat = getCategory(getSquareCategoryId(p.score));
+            const pct = Math.min(100, Math.round((p.score / state.settings.targetScore) * 100));
+            const isActive = p.id === activeId;
+            return `
+              <div class="bg-white rounded-2xl p-3.5 border ${isActive ? 'border-stone-900 ring-2 ring-stone-900/10' : 'border-stone-200/80'} shadow-xs space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="text-xs font-black text-stone-400 w-4">${idx + 1}.</span>
+                    <div class="w-8 h-8 rounded-full text-white font-extrabold text-xs flex items-center justify-center shrink-0" style="background:${p.color}">
+                      ${getInitials(p.name)}
+                    </div>
+                    <div class="min-w-0">
+                      <p class="font-bold text-stone-900 text-sm truncate">
+                        ${escapeHtml(p.name)}
+                        ${isActive ? '<span class="ml-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800">TUR</span>' : ''}
+                      </p>
+                      <p class="text-[11px] font-semibold ${cat.text}">${cat.icon} ${cat.short}</p>
+                    </div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <span class="font-black text-stone-900 text-base">${p.score}</span>
+                    <span class="text-xs font-semibold text-stone-400">/${state.settings.targetScore}</span>
+                  </div>
+                </div>
+                <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${p.color}"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderVisualBoard() {
+      const target = state.settings.targetScore;
+      const activeId = state.players[state.currentPlayerIndex]?.id;
+      const squaresPerRow = 5;
+      const totalSquares = target + 1; // 0 .. target
+      const numRows = Math.ceil(totalSquares / squaresPerRow);
+
+      let rowsHtml = '';
+
+      for (let r = 0; r < numRows; r++) {
+        const startIdx = r * squaresPerRow;
+        const endIdx = Math.min(startIdx + squaresPerRow - 1, target);
+        const isReversed = r % 2 === 1;
+        const indices = [];
+        for (let s = startIdx; s <= endIdx; s++) {
+          indices.push(s);
+        }
+        if (isReversed) indices.reverse();
+
+        const cellsHtml = indices.map((s, colIdx) => {
+          const isStart = s === 0;
+          const isGoal = s === target;
+          const cat = getCategory(getSquareCategoryId(s));
+          const playersHere = state.players.filter(p => Math.min(p.score, target) === s);
+          const hasActive = playersHere.some(p => p.id === activeId);
+
+          const tokensHtml = playersHere.length > 0 ? `
+            <div class="flex flex-wrap items-center justify-center gap-0.5 mt-1">
+              ${playersHere.map(p => `
+                <span title="${escapeHtml(p.name)}"
+                  class="w-5 h-5 rounded-full text-[9px] font-black text-white flex items-center justify-center shadow-sm ring-1 ring-white ${p.id === activeId ? 'scale-110 ring-2 ring-stone-900' : ''}"
+                  style="background:${p.color}">
+                  ${getInitials(p.name)}
+                </span>
+              `).join('')}
+            </div>
+          ` : '';
+
+          // Horisontell riktningspil mellan rutor på samma rad
+          const showHorizArrow = colIdx < indices.length - 1;
+          const arrowChar = isReversed ? '←' : '→';
+
+          return `
+            <div class="relative flex flex-col items-center justify-between p-1.5 rounded-xl border min-h-[64px] transition ${
+              isGoal
+                ? 'bg-gradient-to-br from-amber-300 to-orange-400 border-amber-500 text-stone-950 shadow-sm'
+                : `${cat.bgSoft} ${cat.border}`
+            } ${hasActive ? 'ring-2 ring-stone-900 shadow-sm' : ''}">
+              <div class="w-full flex items-center justify-between text-[10px] font-extrabold leading-none">
+                <span class="${isGoal ? 'text-stone-950' : 'text-stone-500'}">${isStart ? 'START' : isGoal ? 'MÅL' : s}</span>
+                <span>${isGoal ? '🏆' : cat.icon}</span>
+              </div>
+              ${tokensHtml || `<span class="text-[9px] font-bold ${isGoal ? 'text-stone-900' : cat.text} opacity-75 mt-1 truncate max-w-full">${isGoal ? 'Vinst!' : cat.short}</span>`}
+              ${showHorizArrow ? `
+                <span class="pointer-events-none absolute -right-2.5 top-1/2 -translate-y-1/2 z-10 text-[10px] font-black text-stone-400 bg-[#FAF8F5] rounded-full px-0.5 leading-none">
+                  ${arrowChar}
+                </span>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        // Fyll ut med tomma platser om sista raden har färre än 5 rutor och är omvänd
+        const emptyCount = squaresPerRow - indices.length;
+        const emptyHtml = Array(emptyCount).fill('<div></div>').join('');
+        const rowContent = isReversed ? (emptyHtml + cellsHtml) : (cellsHtml + emptyHtml);
+
+        // Vertikal svängpil till nästa rad
+        const hasNextRow = r < numRows - 1;
+        const turnArrowHtml = hasNextRow ? `
+          <div class="grid grid-cols-5 gap-2.5 my-0.5">
+            ${isReversed
+              ? '<div class="text-center text-xs font-black text-stone-400 leading-none">↓</div><div></div><div></div><div></div><div></div>'
+              : '<div></div><div></div><div></div><div></div><div class="text-center text-xs font-black text-stone-400 leading-none">↓</div>'
+            }
+          </div>
+        ` : '';
+
+        rowsHtml += `
+          <div class="grid grid-cols-5 gap-2.5">
+            ${rowContent}
+          </div>
+          ${turnArrowHtml}
+        `;
+      }
+
+      // Legend för valda kategorier
+      const legendCats = [...state.settings.selectedCategories];
+      if (state.settings.includeValfri) legendCats.push('valfri');
+
+      return `
+        <div class="bg-white rounded-3xl p-3.5 border border-stone-200/80 shadow-xs space-y-3">
+          <div class="flex flex-wrap gap-1.5 pb-2 border-b border-stone-100">
+            ${legendCats.map(id => {
+              const c = getCategory(id);
+              return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border ${c.badge}">${c.icon} ${c.short}</span>`;
+            }).join('')}
+          </div>
+          <div>
+            ${rowsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    /* --- 7.3 VALFRI KATEGORI --- */
+    function renderChooseCategory() {
+      const player = state.players[state.currentPlayerIndex];
+      return `
+        <div class="space-y-4 animate-pop">
+          <div class="text-center space-y-1 pt-2">
+            <span class="inline-block px-3 py-1 rounded-full bg-valfri text-white text-xs font-extrabold shadow-xs">✨ Valfri ruta</span>
+            <h2 class="text-2xl font-black text-stone-900">Välj kategori, ${escapeHtml(player.name)}!</h2>
+            <p class="text-sm text-stone-500">Vilken kategori vill du rita ur denna runda?</p>
+          </div>
+
+          <div class="space-y-2.5">
+            ${state.settings.selectedCategories.map(catId => {
+              const c = getCategory(catId);
+              return `
+                <button type="button" onclick="openWordChoiceForCategory('${catId}')"
+                  class="w-full p-4 rounded-2xl bg-white border-2 ${c.border} hover:brightness-98 shadow-xs flex items-center gap-3.5 text-left active:scale-[0.98] transition">
+                  <div class="w-12 h-12 rounded-xl ${c.bg} text-white flex items-center justify-center text-2xl shadow-xs shrink-0">
+                    ${c.icon}
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <p class="font-extrabold text-stone-900 text-base">${c.name}</p>
+                    <p class="text-xs font-medium text-stone-500">Dra Lätt (3p) &amp; Svårt (5p)</p>
+                  </div>
+                  <span class="text-stone-400 font-bold text-lg">›</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <button type="button" onclick="state.screen='turn'; render();"
+            class="w-full py-3 rounded-xl text-stone-500 font-bold text-sm hover:text-stone-800 transition">
+            ← Tillbaka
+          </button>
+        </div>
+      `;
+    }
+
+    /* --- 7.4 VÄLJ ORD (LÄTT / SVÅRT) --- */
+    function renderChooseWord() {
+      const round = state.activeRound;
+      const cat = getCategory(round.chosenCatId);
+
+      return `
+        <div class="space-y-4 animate-pop flex-1 flex flex-col justify-center">
+          <div class="text-center space-y-1.5">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${cat.badge}">
+              ${cat.icon} ${cat.name}
+            </span>
+            <h2 class="text-2xl font-black text-stone-900">Välj ditt ord</h2>
+            <p class="text-xs text-stone-500">Håll skärmen för dig själv! Ordet döljs så fort du valt.</p>
+          </div>
+
+          <div class="space-y-3">
+            <!-- Lätt ord -->
+            <button type="button" onclick="selectWord('easy')"
+              class="w-full p-5 rounded-3xl bg-emerald-50 border-2 border-emerald-300 text-left shadow-sm hover:bg-emerald-100/70 active:scale-[0.98] transition space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black uppercase tracking-wider text-emerald-700">Lätt ord</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-black">3 poäng</span>
+              </div>
+              <p class="text-2xl font-black text-stone-900">${escapeHtml(round.easyWord)}</p>
+            </button>
+
+            <!-- Svårt ord -->
+            <button type="button" onclick="selectWord('hard')"
+              class="w-full p-5 rounded-3xl bg-orange-50 border-2 border-orange-300 text-left shadow-sm hover:bg-orange-100/70 active:scale-[0.98] transition space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black uppercase tracking-wider text-orange-700">Svårt ord</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-orange-600 text-white text-xs font-black">5 poäng</span>
+              </div>
+              <p class="text-2xl font-black text-stone-900">${escapeHtml(round.hardWord)}</p>
+            </button>
+          </div>
+
+          <div class="pt-2 flex items-center justify-between gap-2">
+            <button type="button" onclick="state.screen='turn'; render();"
+              class="px-4 py-2.5 rounded-xl text-stone-500 font-bold text-xs hover:bg-stone-200/60 transition">
+              ← Avbryt
+            </button>
+            <button type="button" onclick="swapWords()"
+              class="px-4 py-2.5 rounded-xl bg-white border border-stone-200 text-stone-700 font-bold text-xs shadow-xs hover:bg-stone-50 active:scale-95 transition">
+              🔄 Byt båda orden
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* --- 7.5 REDO ATT STARTA (ORDET DOLT) --- */
+    function renderReady() {
+      const round = state.activeRound;
+      const cat = getCategory(round.chosenCatId);
+      const hasPrep = state.settings.prepTime > 0;
+
+      return `
+        <div class="space-y-5 animate-pop flex-1 flex flex-col justify-center text-center">
+          <div class="space-y-2">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${cat.badge}">
+              ${cat.icon} ${cat.name} • ${round.selectedPoints}p
+            </span>
+            <h2 class="text-2xl font-black text-stone-900">Ordet är dolt 🔒</h2>
+            <p class="text-sm text-stone-500 max-w-xs mx-auto">
+              Lägg fram mobilen på bordet, greppa pennan och tryck på start när du är redo!
+            </p>
+          </div>
+
+          <!-- Tjuvkik-ruta -->
+          <div class="bg-white rounded-2xl p-4 border border-stone-200/80 shadow-xs">
+            ${round.showWord ? `
+              <p class="text-xs font-bold uppercase tracking-wider text-stone-400 mb-1">Ditt ord</p>
+              <p class="text-2xl font-black text-stone-900 mb-3">${escapeHtml(round.selectedWord)}</p>
+              <button type="button" onclick="togglePeekWord()"
+                class="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-bold active:scale-95 transition">
+                🙈 Dölj ord
+              </button>
+            ` : `
+              <button type="button" onclick="togglePeekWord()"
+                class="px-4 py-2.5 rounded-xl bg-stone-100 text-stone-700 hover:bg-stone-200 text-xs font-bold active:scale-95 transition">
+                👁️ Tjuvkika på ordet igen
+              </button>
+            `}
+          </div>
+
+          <button type="button" onclick="startRoundTimer()"
+            class="w-full py-5 rounded-3xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black text-xl shadow-lg hover:brightness-105 active:scale-[0.98] transition">
+            ${hasPrep ? `Starta (${state.settings.prepTime}s förberedelse) ▶` : `Starta timer (${state.settings.drawTime}s) ▶`}
+          </button>
+
+          <button type="button" onclick="state.screen='choose_word'; render();"
+            class="text-xs font-bold text-stone-400 hover:text-stone-700 transition">
+            ← Byt ordval
+          </button>
+        </div>
+      `;
+    }
+
+    /* --- 7.6 FÖRBEREDELSETIMER --- */
+    function renderPrep() {
+      const sec = Math.max(0, Math.ceil((state.activeRound.endTime - Date.now()) / 1000));
+      return `
+        <div class="space-y-6 animate-pop flex-1 flex flex-col justify-center items-center text-center">
+          <div class="space-y-1">
+            <p class="text-xs font-black uppercase tracking-widest text-amber-600">Gör dig redo!</p>
+            <h2 class="text-2xl font-black text-stone-900">Rita strax...</h2>
+          </div>
+
+          <div class="w-44 h-44 rounded-full bg-amber-100 border-4 border-amber-400 flex items-center justify-center shadow-inner">
+            <span id="prep-timer-number" class="text-7xl font-black text-amber-700 tabular-nums">${sec}</span>
+          </div>
+
+          <button type="button" onclick="startDrawCountdown()"
+            class="px-6 py-3.5 rounded-2xl bg-stone-900 text-white font-extrabold text-sm shadow-md active:scale-95 transition">
+            Starta ritning direkt ▶
+          </button>
+        </div>
+      `;
+    }
+
+    /* --- 7.7 RITLÄGE (TIMER IGÅNG) --- */
+    function renderDrawingPeekInner() {
+      const round = state.activeRound;
+      if (round.showWord) {
+        return `
+          <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-center space-y-2 animate-pop">
+            <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700">Ditt ord (${round.selectedPoints}p)</p>
+            <p class="text-2xl font-black text-stone-900">${escapeHtml(round.selectedWord)}</p>
+            <button type="button" onclick="togglePeekWord()"
+              class="px-5 py-2 rounded-xl bg-stone-900 text-white text-xs font-extrabold active:scale-95 transition">
+              🙈 Dölj ord
+            </button>
+          </div>
+        `;
+      }
+      return `
+        <div class="text-center">
+          <button type="button" onclick="togglePeekWord()"
+            class="px-5 py-2.5 rounded-xl bg-white border border-stone-200 text-stone-700 font-bold text-xs shadow-xs hover:bg-stone-50 active:scale-95 transition">
+            👁️ Visa ord
+          </button>
+        </div>
+      `;
+    }
+
+    function renderDrawing() {
+      const round = state.activeRound;
+      const cat = getCategory(round.chosenCatId);
+      const radius = 84;
+      const circumference = 2 * Math.PI * radius;
+      const remaining = Math.max(0, (round.endTime - Date.now()) / 1000);
+
+      return `
+        <div class="space-y-5 animate-pop flex-1 flex flex-col justify-between py-2">
+          <div class="text-center">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${cat.badge}">
+              ${cat.icon} ${cat.name} • ${round.selectedPoints}p
+            </span>
+          </div>
+
+          <!-- Cirkulär nedräkning -->
+          <div id="draw-timer-wrap" class="relative w-52 h-52 mx-auto flex items-center justify-center">
+            <svg class="w-52 h-52" viewBox="0 0 200 200">
+              <circle cx="100" cy="100" r="${radius}" fill="none" stroke="#E7E5E4" stroke-width="12" />
+              <circle id="draw-timer-circle" class="timer-ring-circle" cx="100" cy="100" r="${radius}" fill="none"
+                stroke="#10B981" stroke-width="12" stroke-linecap="round"
+                stroke-dasharray="${circumference}" stroke-dashoffset="0" />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span id="draw-timer-text" class="text-5xl font-black text-stone-900 tabular-nums">${formatTime(remaining)}</span>
+              <span class="text-xs font-bold text-stone-400 uppercase tracking-wider mt-0.5">sekunder</span>
+            </div>
+          </div>
+
+          <!-- Tjuvkika på ordet utan att stoppa timern -->
+          <div id="drawing-peek-area">
+            ${renderDrawingPeekInner()}
+          </div>
+
+          <!-- Rätt gissat-knapp -->
+          <div class="space-y-2.5 pt-2">
+            <button type="button" onclick="guessedCorrectly(false)"
+              class="w-full py-5 rounded-3xl bg-gradient-to-r from-emerald-500 to-green-600 text-white font-black text-xl shadow-lg hover:brightness-105 active:scale-[0.98] transition">
+              Rätt gissat! 🎉
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* --- 7.8 TIDEN UTE -> LEDTRÅD --- */
+    function renderClue() {
+      const round = state.activeRound;
+      const firstLetter = String(round.selectedWord || '?').trim().charAt(0).toUpperCase();
+
+      return `
+        <div class="space-y-5 animate-pop flex-1 flex flex-col justify-center text-center">
+          <div class="space-y-1">
+            <span class="inline-block px-3 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-black uppercase tracking-wider">⏰ Tiden är ute!</span>
+            <h2 class="text-2xl font-black text-stone-900">Ge första bokstaven</h2>
+            <p class="text-sm text-stone-500">Säg bokstaven högt – sista chansen att gissa!</p>
+          </div>
+
+          <div class="bg-white rounded-3xl p-6 border-2 border-amber-300 shadow-sm space-y-2">
+            <p class="text-xs font-extrabold uppercase tracking-wider text-stone-400">Första bokstaven</p>
+            <div class="w-24 h-24 mx-auto rounded-3xl bg-amber-400 text-stone-950 flex items-center justify-center text-6xl font-black shadow-sm">
+              ${escapeHtml(firstLetter)}
+            </div>
+            <p class="text-xs text-stone-400 pt-2">
+              Rätt gissat ger <strong>1p</strong> till gissaren &amp; <strong>2p</strong> till ritaren.
+            </p>
+          </div>
+
+          <div class="space-y-2.5">
+            <button type="button" onclick="guessedCorrectly(true)"
+              class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base shadow-md active:scale-[0.98] transition">
+              Någon gissade rätt! (1p / 2p)
+            </button>
+            <button type="button" onclick="nobodyGuessed()"
+              class="w-full py-3.5 rounded-2xl bg-stone-200 hover:bg-stone-300 text-stone-700 font-extrabold text-sm active:scale-[0.98] transition">
+              Ingen klarade det (0p)
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* --- 7.9 VEM GISSADE RÄTT? --- */
+    function renderWhoGuessed() {
+      const round = state.activeRound;
+      const drawer = state.players.find(p => p.id === round.drawerId);
+      const others = state.players.filter(p => p.id !== round.drawerId);
+      const guesserPts = round.usedClue ? 1 : 2;
+      const drawerPts = round.usedClue ? 2 : round.selectedPoints;
+
+      return `
+        <div class="space-y-5 animate-pop">
+          <div class="text-center space-y-1.5 pt-2">
+            <span class="inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+              Ordet var: ${escapeHtml(round.selectedWord)}
+            </span>
+            <h2 class="text-2xl font-black text-stone-900">Vem gissade rätt?</h2>
+            <p class="text-xs text-stone-500">
+              Gissaren får <strong>+${guesserPts}p</strong> • ${escapeHtml(drawer?.name || '')} får <strong>+${drawerPts}p</strong>
+            </p>
+          </div>
+
+          <div class="space-y-2.5">
+            ${others.map(p => `
+              <button type="button" onclick="awardPointsToGuesser('${p.id}')"
+                class="w-full p-4 rounded-2xl bg-white border border-stone-200/80 shadow-xs hover:border-stone-900 flex items-center justify-between active:scale-[0.98] transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-10 h-10 rounded-full text-white font-black text-sm flex items-center justify-center shrink-0" style="background:${p.color}">
+                    ${getInitials(p.name)}
+                  </div>
+                  <div class="text-left min-w-0">
+                    <p class="font-extrabold text-stone-900 text-base truncate">${escapeHtml(p.name)}</p>
+                    <p class="text-xs text-stone-400">Har nu ${p.score}p</p>
+                  </div>
+                </div>
+                <span class="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 font-black text-sm shrink-0">
+                  +${guesserPts}p
+                </span>
+              </button>
+            `).join('')}
+          </div>
+
+          <button type="button" onclick="nobodyGuessed()"
+            class="w-full py-3 rounded-xl text-stone-400 hover:text-stone-700 font-bold text-xs transition">
+            Ingen gissade rätt (hoppa över)
+          </button>
+        </div>
+      `;
+    }
+
+    /* --- 7.10 VINSTSKÄRM --- */
+    function renderWinner() {
+      const winner = state.players.find(p => p.id === state.winnerId) || state.players[0];
+      const sorted = [...state.players].sort((a, b) => b.score - a.score);
+
+      const confettiColors = ['#F59E0B', '#EF4444', '#10B981', '#3B82F6', '#EC4899', '#8B5CF6'];
+      const confettiHtml = Array.from({ length: 18 }).map((_, i) => {
+        const left = (i * 5.5 + 3) % 96;
+        const delay = (i * 0.17) % 2;
+        const color = confettiColors[i % confettiColors.length];
+        return `<span class="confetti-piece" style="left:${left}%; top:-10px; background:${color}; animation-delay:${delay}s;"></span>`;
+      }).join('');
+
+      return `
+        <div class="relative space-y-5 animate-pop pt-4 text-center overflow-hidden">
+          ${confettiHtml}
+
+          <div class="relative z-10 space-y-2">
+            <div class="w-20 h-20 mx-auto rounded-3xl bg-gradient-to-br from-amber-300 to-orange-500 flex items-center justify-center text-4xl shadow-lg">
+              🏆
+            </div>
+            <p class="text-xs font-black uppercase tracking-widest text-amber-600">Grattis till vinsten!</p>
+            <h2 class="text-3xl font-black text-stone-900">${escapeHtml(winner?.name || 'Vinnare')}</h2>
+            <p class="text-sm font-semibold text-stone-500">${winner?.score || 0} poäng</p>
+          </div>
+
+          <!-- Slutställning -->
+          <div class="relative z-10 bg-white rounded-3xl p-4 border border-stone-200/80 shadow-xs space-y-2 text-left">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-stone-400 mb-2">Slutställning</h3>
+            ${sorted.map((p, idx) => `
+              <div class="flex items-center justify-between py-2 ${idx < sorted.length - 1 ? 'border-b border-stone-100' : ''}">
+                <div class="flex items-center gap-2.5">
+                  <span class="font-black text-sm w-5 ${idx === 0 ? 'text-amber-500' : 'text-stone-400'}">${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : (idx + 1) + '.'}</span>
+                  <div class="w-7 h-7 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center" style="background:${p.color}">
+                    ${getInitials(p.name)}
+                  </div>
+                  <span class="font-bold text-stone-900 text-sm">${escapeHtml(p.name)}</span>
+                </div>
+                <span class="font-black text-stone-900 text-sm">${p.score}p</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="relative z-10 space-y-2.5 pt-2">
+            <button type="button" onclick="playAgainSamePlayers()"
+              class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-stone-950 font-black text-base shadow-md active:scale-[0.98] transition">
+              Spela igen (samma spelare) 🔄
+            </button>
+            <button type="button" onclick="goToSetup()"
+              class="w-full py-3.5 rounded-2xl bg-white border border-stone-200 text-stone-700 font-bold text-sm hover:bg-stone-50 active:scale-[0.98] transition">
+              Ny spelomgång (ändra inställningar)
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       8. INITIERING
+       ========================================================================= */
+    window.onload = function () {
+      loadState();
+      render();
+    };
+  </script>
+</body>
+</html>
