@@ -139,7 +139,7 @@
           <ul class="list-disc pl-4 space-y-1 text-xs">
             <li><strong>Rätt innan tiden går ut:</strong> Gissaren får <strong>2p</strong> och ritaren får kortets poäng (<strong>3p</strong> eller <strong>5p</strong>).</li>
             <li><strong>Tiden ute:</strong> Ge <strong>första bokstaven</strong> som ledtråd! Gissar någon då får gissaren <strong>1p</strong> och ritaren <strong>2p</strong>.</li>
-            <li><strong>Valfri-ruta (om påslaget):</strong> Du får själv välja kategori inför din runda.</li>
+            <li><strong>Valfri-ruta:</strong> Startrutan är alltid Valfri (plus ev. extra Valfri-rutor längs banan).</li>
           </ul>
         </div>
 
@@ -535,8 +535,9 @@
     let confirmCallback = null;
     let openColorPickerIdx = null;
     let toastTimeout = null;
+    let editDraft = null;
 
-    // Tillstånd för inbyggd rityta (sparas som normaliserade koordinater 0..1 för skarp resize)
+    // Tillstånd för inbyggd rityta (normaliserade koordinater 0..1 för skarp resize)
     let canvasStrokes = [];
     let currentStroke = null;
     let isDrawingPointer = false;
@@ -665,8 +666,9 @@
       const numCats = cats.length;
       const safeScore = Math.max(0, Math.floor(score || 0));
 
+      // Första rutan (START) är alltid Valfri
       if (safeScore === 0) {
-        return CATEGORIES[cats[0]];
+        return CATEGORIES.valfri;
       }
 
       if (state.settings.includeValfri) {
@@ -678,426 +680,63 @@
         return CATEGORIES[cats[nonValfriIndex]];
       }
 
-      return CATEGORIES[cats[safeScore % numCats]];
+      return CATEGORIES[cats[(safeScore - 1) % numCats]];
     }
 
-    function pickWordFromBank(catId, difficulty) {
-      const pool = (WORD_BANK[catId] && WORD_BANK[catId][difficulty]) ? WORD_BANK[catId][difficulty] : [];
-      if (!pool.length) return 'Överraskning';
+    // Drar ett oanvänt ord från en kategori & svårighetsgrad
+    function drawWord(catId, difficulty) {
+      const pool = (WORD_BANK[catId] && WORD_BANK[catId][difficulty]) || [];
+      if (pool.length === 0) return 'Överraskning';
 
-      if (!state.usedWords[catId]) state.usedWords[catId] = { easy: [], hard: [] };
+      if (!state.usedWords[catId]) {
+        state.usedWords[catId] = { easy: [], hard: [] };
+      }
       let used = state.usedWords[catId][difficulty] || [];
       let available = pool.filter(w => !used.includes(w));
 
-      // Om alla ord i kategorin är använda, återställ den potten
+      // Om alla ord i denna pool använts, nollställ just den poolen
       if (available.length === 0) {
         state.usedWords[catId][difficulty] = [];
         available = pool.slice();
       }
 
-      const chosen = available[Math.floor(Math.random() * available.length)];
-      state.usedWords[catId][difficulty].push(chosen);
-      return chosen;
+      const picked = available[Math.floor(Math.random() * available.length)];
+      state.usedWords[catId][difficulty].push(picked);
+      return picked;
     }
 
-    function drawWordPairForCategory(catId) {
-      return {
-        categoryId: catId,
-        easyWord: pickWordFromBank(catId, 'easy'),
-        hardWord: pickWordFromBank(catId, 'hard'),
-        selectedDifficulty: null,
-        selectedWord: null,
-        selectedPoints: 0,
-        showWord: false,
-        usedClue: false,
-        endTime: null
-      };
-    }
-
-    /* =========================================================================
-       5. TIMERS & RITYTA (CANVAS)
-       ========================================================================= */
     function stopTimers() {
       if (timerInterval) {
         clearInterval(timerInterval);
         timerInterval = null;
       }
+      lastBeepSecond = null;
+      releaseWakeLock();
+    }
+
+    function cleanupCanvasObserver() {
       if (canvasResizeObserver) {
-        canvasResizeObserver.disconnect();
+        try { canvasResizeObserver.disconnect(); } catch (e) {}
         canvasResizeObserver = null;
       }
-      lastBeepSecond = null;
-    }
-
-    function startPrepCountdown() {
-      initAudio();
-      stopTimers();
-      requestWakeLock();
-
-      const duration = state.settings.prepTime || 5;
-      state.activeRound.endTime = Date.now() + duration * 1000;
-      state.screen = 'prep';
-      saveState();
-      render();
-
-      SFX.prepTick();
-      lastBeepSecond = duration;
-
-      timerInterval = setInterval(() => {
-        const remMs = state.activeRound.endTime - Date.now();
-        const remSec = Math.ceil(remMs / 1000);
-
-        const textEl = document.getElementById('prep-timer-text');
-        if (textEl) textEl.textContent = Math.max(0, remSec);
-
-        if (remSec > 0 && remSec < lastBeepSecond) {
-          lastBeepSecond = remSec;
-          SFX.prepTick();
-        }
-
-        if (remMs <= 0) {
-          startDrawingTimer();
-        }
-      }, 100);
-    }
-
-    function startDrawingTimer() {
-      initAudio();
-      stopTimers();
-      requestWakeLock();
-
-      if (state.settings.drawMode === 'screen') {
-        canvasStrokes = [];
-        currentStroke = null;
-        isDrawingPointer = false;
-        activePointerId = null;
-        drawTool = 'pen';
-      }
-
-      const duration = state.settings.drawTime || 60;
-      state.activeRound.endTime = Date.now() + duration * 1000;
-      state.activeRound.showWord = false;
-      state.screen = 'drawing';
-      saveState();
-      render();
-
-      SFX.start();
-      lastBeepSecond = duration;
-
-      runDrawingTimerLoop();
-    }
-
-    function runDrawingTimerLoop() {
-      stopTimers();
-      const totalMs = (state.settings.drawTime || 60) * 1000;
-
-      const tick = () => {
-        if (!state.activeRound || !state.activeRound.endTime) return;
-        const remMs = Math.max(0, state.activeRound.endTime - Date.now());
-        const remSec = Math.ceil(remMs / 1000);
-
-        // Uppdatera text
-        const textEl = document.getElementById('draw-timer-text');
-        if (textEl) textEl.textContent = formatTime(remSec);
-
-        // Uppdatera cirkulär ring (papper & penna)
-        const ringEl = document.getElementById('draw-timer-ring');
-        if (ringEl) {
-          const circumference = 2 * Math.PI * 88;
-          const progress = remMs / totalMs;
-          ringEl.style.strokeDashoffset = circumference * (1 - progress);
-
-          if (remSec <= 5) {
-            ringEl.style.stroke = '#E11D48';
-          } else if (remSec <= 15) {
-            ringEl.style.stroke = '#F59E0B';
-          } else {
-            ringEl.style.stroke = '#10B981';
-          }
-        }
-
-        // Uppdatera badge (rita på skärmen)
-        const badgeEl = document.getElementById('draw-timer-badge');
-        if (badgeEl) {
-          badgeEl.classList.remove(
-            'bg-emerald-50', 'border-emerald-300', 'text-emerald-700',
-            'bg-amber-50', 'border-amber-300', 'text-amber-700',
-            'bg-rose-50', 'border-rose-400', 'text-rose-700', 'animate-urgent'
-          );
-          if (remSec <= 5) {
-            badgeEl.classList.add('bg-rose-50', 'border-rose-400', 'text-rose-700', 'animate-urgent');
-          } else if (remSec <= 15) {
-            badgeEl.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-700');
-          } else {
-            badgeEl.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-700');
-          }
-        }
-
-        // Pip de sista 5 sekunderna
-        if (remSec <= 5 && remSec > 0 && remSec !== lastBeepSecond) {
-          lastBeepSecond = remSec;
-          SFX.tick();
-        }
-
-        if (remMs <= 0) {
-          stopTimers();
-          releaseWakeLock();
-          SFX.timeUp();
-          state.activeRound.usedClue = true;
-          state.screen = 'clue';
-          saveState();
-          render();
-        }
-      };
-
-      tick();
-      timerInterval = setInterval(tick, 100);
     }
 
     /* =========================================================================
-       5.1 RITYTA (CANVAS) FÖR SKÄRMRITNING
-       ========================================================================= */
-    function initDrawingCanvas() {
-      const canvas = document.getElementById('sketch-canvas');
-      if (!canvas) return;
-
-      resizeCanvasToContainer(canvas);
-      redrawCanvas(canvas, canvasStrokes);
-
-      // Säkerställ rätt storlek även efter att webbläsaren ritat första layout-framen
-      requestAnimationFrame(() => {
-        resizeCanvasToContainer(canvas);
-        redrawCanvas(canvas, canvasStrokes);
-      });
-
-      // Lyssna på containerns storlek så strecken alltid sitter exakt (t.ex. när mobilens adressfält flyttar sig)
-      if (canvasResizeObserver) {
-        canvasResizeObserver.disconnect();
-      }
-      if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
-        canvasResizeObserver = new ResizeObserver(() => {
-          resizeCanvasToContainer(canvas);
-          redrawCanvas(canvas, canvasStrokes);
-        });
-        canvasResizeObserver.observe(canvas.parentElement);
-      }
-
-      const getNormPoint = (clientX, clientY) => {
-        const rect = canvas.getBoundingClientRect();
-        if (!rect.width || !rect.height) return { x: 0, y: 0 };
-        return {
-          x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
-          y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
-        };
-      };
-
-      const drawSegment = (tool, p1, p2) => {
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        const w = canvas.width;
-        const h = canvas.height;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-        ctx.beginPath();
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.strokeStyle = tool === 'eraser' ? '#FFFFFF' : '#1C1917';
-        ctx.lineWidth = (tool === 'eraser' ? 24 : 4.5) * dpr;
-        ctx.moveTo(p1.x * w, p1.y * h);
-        ctx.lineTo(p2.x * w, p2.y * h);
-        ctx.stroke();
-      };
-
-      // Pointer Events: fungerar likadant för finger, mus och penna utan läckande listeners
-      canvas.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (activePointerId !== null) return;
-        e.preventDefault();
-
-        activePointerId = e.pointerId;
-        isDrawingPointer = true;
-        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-
-        const pt = getNormPoint(e.clientX, e.clientY);
-        currentStroke = { tool: drawTool, points: [pt] };
-        canvasStrokes.push(currentStroke);
-
-        // Rita startpunkten direkt
-        drawSegment(drawTool, pt, { x: pt.x + 0.0005, y: pt.y + 0.0005 });
-      });
-
-      canvas.addEventListener('pointermove', (e) => {
-        if (!isDrawingPointer || !currentStroke || e.pointerId !== activePointerId) return;
-        e.preventDefault();
-
-        const pt = getNormPoint(e.clientX, e.clientY);
-        const prev = currentStroke.points[currentStroke.points.length - 1];
-        if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.0015) return;
-
-        currentStroke.points.push(pt);
-        drawSegment(currentStroke.tool, prev, pt);
-      });
-
-      const endPointer = (e) => {
-        if (e.pointerId !== activePointerId) return;
-        isDrawingPointer = false;
-        currentStroke = null;
-        activePointerId = null;
-      };
-
-      canvas.addEventListener('pointerup', endPointer);
-      canvas.addEventListener('pointercancel', endPointer);
-      canvas.addEventListener('lostpointercapture', endPointer);
-    }
-
-    function initCluePreviewCanvas() {
-      const canvas = document.getElementById('clue-sketch-preview');
-      if (!canvas) return;
-      const drawPreview = () => {
-        resizeCanvasToContainer(canvas);
-        redrawCanvas(canvas, canvasStrokes, lastCanvasAspectRatio);
-      };
-      drawPreview();
-      requestAnimationFrame(drawPreview);
-    }
-
-    function resizeCanvasToContainer(canvas) {
-      if (!canvas) return;
-      const container = canvas.parentElement || canvas;
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      if (w <= 0 || h <= 0) return;
-      if (canvas.id === 'sketch-canvas') {
-        lastCanvasAspectRatio = w / h;
-      }
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetW = Math.round(w * dpr);
-      const targetH = Math.round(h * dpr);
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-    }
-
-    function redrawCanvas(canvas, strokes, sourceAspectRatio = null) {
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const w = canvas.width;
-      const h = canvas.height;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, w, h);
-
-      // Behåll originalets bildproportion (contain) så bilden aldrig trycks ihop
-      let drawW = w;
-      let drawH = h;
-      let offsetX = 0;
-      let offsetY = 0;
-      let strokeScale = 1;
-
-      if (sourceAspectRatio && w > 0 && h > 0) {
-        const containerRatio = w / h;
-        if (containerRatio > sourceAspectRatio) {
-          drawH = h;
-          drawW = h * sourceAspectRatio;
-          offsetX = (w - drawW) / 2;
-        } else {
-          drawW = w;
-          drawH = w / sourceAspectRatio;
-          offsetY = (h - drawH) / 2;
-        }
-        strokeScale = Math.max(0.55, Math.min(1, drawH / (360 * dpr)));
-      }
-
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      strokes.forEach(stroke => {
-        if (!stroke.points || stroke.points.length === 0) return;
-        ctx.beginPath();
-        ctx.strokeStyle = stroke.tool === 'eraser' ? '#FFFFFF' : '#1C1917';
-        ctx.lineWidth = (stroke.tool === 'eraser' ? 24 : 4.5) * dpr * strokeScale;
-
-        const first = stroke.points[0];
-        ctx.moveTo(offsetX + first.x * drawW, offsetY + first.y * drawH);
-
-        if (stroke.points.length === 1) {
-          ctx.lineTo(offsetX + first.x * drawW + 0.5, offsetY + first.y * drawH + 0.5);
-        } else {
-          for (let i = 1; i < stroke.points.length; i++) {
-            ctx.lineTo(offsetX + stroke.points[i].x * drawW, offsetY + stroke.points[i].y * drawH);
-          }
-        }
-        ctx.stroke();
-      });
-    }
-
-    function setDrawTool(tool) {
-      drawTool = tool;
-      const btnPen = document.getElementById('tool-pen');
-      const btnEraser = document.getElementById('tool-eraser');
-      if (btnPen && btnEraser) {
-        if (tool === 'pen') {
-          btnPen.className = 'flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 bg-stone-900 text-white shadow-sm active:scale-95 transition';
-          btnEraser.className = 'flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 active:scale-95 transition';
-        } else {
-          btnPen.className = 'flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 active:scale-95 transition';
-          btnEraser.className = 'flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 bg-stone-900 text-white shadow-sm active:scale-95 transition';
-        }
-      }
-    }
-
-    function clearDrawingCanvas() {
-      canvasStrokes = [];
-      currentStroke = null;
-      const canvas = document.getElementById('sketch-canvas');
-      if (canvas) redrawCanvas(canvas, canvasStrokes);
-    }
-
-    /* =========================================================================
-       6. ANVÄNDARHÄNDELSER (SETUP, SPELFLÖDE, MENY)
+       5. SPELHÄNDELSER (SETUP, RUNDOR, TIMER, MENY)
        ========================================================================= */
     function toggleSound() {
       state.settings.sound = !state.settings.sound;
       saveState();
-      updateHeader();
-      if (state.settings.sound) SFX.tick();
+      updateHeaderUI();
+      if (state.settings.sound) {
+        initAudio();
+        SFX.tick();
+      }
       showToast(state.settings.sound ? '🔊 Ljud på' : '🔇 Ljud av');
     }
 
-    function addSetupPlayer() {
-      const input = document.getElementById('new-player-input');
-      if (!input) return;
-      const name = input.value.trim();
-      if (!name) return;
-      if (state.setupPlayers.length >= 10) {
-        showToast('Max 10 spelare åt gången');
-        return;
-      }
-      // Välj första lediga färg
-      const usedColors = state.setupPlayers.map(p => p.color);
-      const nextColor = PLAYER_COLORS.find(c => !usedColors.includes(c)) || PLAYER_COLORS[state.setupPlayers.length % PLAYER_COLORS.length];
-
-      state.setupPlayers.push({ name, color: nextColor });
-      input.value = '';
-      openColorPickerIdx = null;
-      saveState();
-      render();
-      const newInput = document.getElementById('new-player-input');
-      if (newInput) newInput.focus();
-    }
-
-    function removeSetupPlayer(idx) {
-      if (state.setupPlayers.length <= 2) {
-        showToast('Minst 2 spelare krävs');
-        return;
-      }
-      state.setupPlayers.splice(idx, 1);
-      if (openColorPickerIdx === idx) openColorPickerIdx = null;
-      else if (openColorPickerIdx !== null && openColorPickerIdx > idx) openColorPickerIdx--;
+    function setSetting(key, value) {
+      state.settings[key] = value;
       saveState();
       render();
     }
@@ -1108,30 +747,62 @@
     }
 
     function setSetupPlayerColor(idx, hex) {
-      if (!state.setupPlayers[idx]) return;
-      state.setupPlayers[idx].color = hex;
+      if (state.setupPlayers[idx]) {
+        state.setupPlayers[idx].color = hex;
+        openColorPickerIdx = null;
+        saveState();
+        render();
+      }
+    }
+
+    function addSetupPlayer() {
+      const input = document.getElementById('new-player-input');
+      if (!input) return;
+      const name = input.value.trim();
+      if (!name) return;
+      if (state.setupPlayers.length >= 10) {
+        showToast('Max 10 spelare!');
+        return;
+      }
+
+      // Välj första lediga färg som inte används än
+      const usedColors = state.setupPlayers.map(p => p.color);
+      const nextColor = PLAYER_COLORS.find(c => !usedColors.includes(c)) || PLAYER_COLORS[state.setupPlayers.length % PLAYER_COLORS.length];
+
+      state.setupPlayers.push({ name, color: nextColor });
       openColorPickerIdx = null;
       saveState();
       render();
+      const newInput = document.getElementById('new-player-input');
+      if (newInput) newInput.focus();
     }
 
-    function setSetting(key, value) {
-      state.settings[key] = value;
+    function removeSetupPlayer(idx) {
+      if (state.setupPlayers.length <= 2) {
+        showToast('Det krävs minst 2 spelare');
+        return;
+      }
+      state.setupPlayers.splice(idx, 1);
+      if (openColorPickerIdx === idx) openColorPickerIdx = null;
       saveState();
       render();
     }
 
-    function toggleCategorySelection(catId) {
+    function toggleCategorySelection(id) {
       const list = state.settings.selectedCategories.slice();
-      const idx = list.indexOf(catId);
+      const idx = list.indexOf(id);
       if (idx >= 0) {
+        if (list.length <= 3) {
+          showToast('Välj minst 3 kategorier');
+          return;
+        }
         list.splice(idx, 1);
       } else {
         if (list.length >= 5) {
-          showToast('Max 5 kategorier kan väljas');
+          showToast('Max 5 kategorier åt gången');
           return;
         }
-        list.push(catId);
+        list.push(id);
       }
       state.settings.selectedCategories = list;
       saveState();
@@ -1143,7 +814,7 @@
       state.settings.selectedCategories = shuffled.slice(0, 5);
       saveState();
       render();
-      showToast('🎲 5 kategorier slumpade!');
+      showToast('🎲 5 nya kategorier slumpade!');
     }
 
     function startNewGame() {
@@ -1151,16 +822,18 @@
         showToast('Lägg till minst 2 spelare');
         return;
       }
-      const catCount = state.settings.selectedCategories.length;
-      if (catCount < 3 || catCount > 5) {
-        showToast('Välj mellan 3 och 5 kategorier');
+      if (state.settings.selectedCategories.length < 3) {
+        showToast('Välj 3–5 kategorier');
         return;
       }
+
       initAudio();
+      stopTimers();
+      cleanupCanvasObserver();
 
       state.players = state.setupPlayers.map((p, idx) => ({
         id: 'p_' + idx + '_' + Date.now(),
-        name: p.name,
+        name: p.name.trim() || `Spelare ${idx + 1}`,
         score: 0,
         color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length]
       }));
@@ -1168,8 +841,10 @@
       state.history = [];
       state.activeRound = null;
       state.winnerId = null;
-      state.turnView = 'board';
       state.screen = 'turn';
+      openColorPickerIdx = null;
+      canvasStrokes = [];
+
       saveState();
       render();
     }
@@ -1183,22 +858,40 @@
     function beginTurn() {
       initAudio();
       const player = state.players[state.currentPlayerIndex];
-      const squareCat = getCategoryForScore(player.score);
+      if (!player) return;
+      const cat = getCategoryForScore(player.score);
 
-      if (squareCat.id === 'valfri') {
+      if (cat.id === 'valfri') {
         state.screen = 'choose_category';
         saveState();
         render();
       } else {
-        state.activeRound = drawWordPairForCategory(squareCat.id);
-        state.screen = 'choose_word';
-        saveState();
-        render();
+        openWordChoiceForCategory(cat.id);
       }
     }
 
     function chooseValfriCategory(catId) {
-      state.activeRound = drawWordPairForCategory(catId);
+      openWordChoiceForCategory(catId);
+    }
+
+    function openWordChoiceForCategory(catId) {
+      const easyWord = drawWord(catId, 'easy');
+      const hardWord = drawWord(catId, 'hard');
+      canvasStrokes = [];
+      drawTool = 'pen';
+
+      state.activeRound = {
+        categoryId: catId,
+        easyWord,
+        hardWord,
+        selectedDifficulty: null,
+        selectedWord: null,
+        selectedPoints: 0,
+        selectedGuesserIds: [],
+        showWord: false,
+        usedClue: false,
+        endTime: null
+      };
       state.screen = 'choose_word';
       saveState();
       render();
@@ -1206,10 +899,12 @@
 
     function swapWordPair() {
       if (!state.activeRound) return;
-      state.activeRound = drawWordPairForCategory(state.activeRound.categoryId);
+      const catId = state.activeRound.categoryId;
+      state.activeRound.easyWord = drawWord(catId, 'easy');
+      state.activeRound.hardWord = drawWord(catId, 'hard');
       saveState();
       render();
-      showToast('🔄 Nya ord framtagna!');
+      showToast('🔄 Nya ord dragna!');
     }
 
     function selectWordDifficulty(diff) {
@@ -1231,11 +926,125 @@
 
     function startFromReady() {
       initAudio();
+      if (!state.activeRound) return;
+      state.activeRound.showWord = false;
+
       if (state.settings.prepTime > 0) {
-        startPrepCountdown();
+        state.activeRound.endTime = Date.now() + state.settings.prepTime * 1000;
+        state.screen = 'prep';
+        saveState();
+        render();
+        runPrepTimerLoop();
       } else {
         startDrawingTimer();
       }
+    }
+
+    function runPrepTimerLoop() {
+      stopTimers();
+      requestWakeLock();
+      lastBeepSecond = null;
+
+      timerInterval = setInterval(() => {
+        if (!state.activeRound || state.screen !== 'prep') {
+          stopTimers();
+          return;
+        }
+        const remMs = state.activeRound.endTime - Date.now();
+        const remSec = Math.ceil(remMs / 1000);
+
+        const el = document.getElementById('prep-timer-text');
+        if (el) el.textContent = Math.max(0, remSec);
+
+        if (remSec > 0 && remSec <= 3 && remSec !== lastBeepSecond) {
+          lastBeepSecond = remSec;
+          SFX.prepTick();
+        }
+
+        if (remMs <= 0) {
+          startDrawingTimer();
+        }
+      }, 100);
+    }
+
+    function startDrawingTimer() {
+      stopTimers();
+      if (!state.activeRound) return;
+
+      SFX.start();
+      canvasStrokes = [];
+      drawTool = 'pen';
+      state.activeRound.showWord = false;
+      state.activeRound.endTime = Date.now() + state.settings.drawTime * 1000;
+      state.screen = 'drawing';
+      saveState();
+      render();
+      runDrawingTimerLoop();
+    }
+
+    function runDrawingTimerLoop() {
+      stopTimers();
+      requestWakeLock();
+      lastBeepSecond = null;
+
+      const totalMs = state.settings.drawTime * 1000;
+      const circumference = 2 * Math.PI * 88;
+
+      const updateTick = () => {
+        if (!state.activeRound || state.screen !== 'drawing') {
+          stopTimers();
+          return;
+        }
+        const remMs = Math.max(0, state.activeRound.endTime - Date.now());
+        const remSec = Math.ceil(remMs / 1000);
+
+        const textEl = document.getElementById('draw-timer-text');
+        if (textEl) textEl.textContent = formatTime(remSec);
+
+        // Cirkulär timer (Papper & penna)
+        const ringEl = document.getElementById('draw-timer-ring');
+        if (ringEl) {
+          const progress = remMs / totalMs;
+          ringEl.style.strokeDashoffset = circumference * (1 - progress);
+          if (remSec <= 5) {
+            ringEl.setAttribute('stroke', '#EF4444');
+          } else if (remSec <= 15) {
+            ringEl.setAttribute('stroke', '#F59E0B');
+          } else {
+            ringEl.setAttribute('stroke', '#10B981');
+          }
+        }
+
+        // Kompakt timer-bricka (Rita på skärmen)
+        const badgeEl = document.getElementById('draw-timer-badge');
+        if (badgeEl) {
+          if (remSec <= 5) {
+            badgeEl.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 bg-rose-50 border-rose-400 text-rose-700 font-black text-base tabular-nums shadow-xs shrink-0 animate-urgent';
+          } else if (remSec <= 15) {
+            badgeEl.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 bg-amber-50 border-amber-400 text-amber-800 font-black text-base tabular-nums shadow-xs shrink-0';
+          } else {
+            badgeEl.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 bg-emerald-50 border-emerald-300 text-emerald-700 font-black text-base tabular-nums shadow-xs shrink-0';
+          }
+        }
+
+        // Varningspip de sista 5 sekunderna
+        if (remSec > 0 && remSec <= 5 && remSec !== lastBeepSecond) {
+          lastBeepSecond = remSec;
+          SFX.tick();
+        }
+
+        if (remMs <= 0) {
+          stopTimers();
+          SFX.timeUp();
+          state.activeRound.showWord = false;
+          state.screen = 'clue';
+          saveState();
+          render();
+        }
+      };
+
+      updateTick();
+      timerInterval = setInterval(updateTick, 100);
     }
 
     function togglePeekWord() {
@@ -1249,107 +1058,261 @@
 
     function guessedBeforeTimeUp() {
       stopTimers();
-      releaseWakeLock();
       SFX.success();
+      if (!state.activeRound) return;
       state.activeRound.usedClue = false;
+      state.activeRound.selectedGuesserIds = [];
       state.screen = 'who_guessed';
       saveState();
       render();
     }
 
     function guessedWithClue() {
+      stopTimers();
       SFX.success();
+      if (!state.activeRound) return;
       state.activeRound.usedClue = true;
+      state.activeRound.selectedGuesserIds = [];
       state.screen = 'who_guessed';
       saveState();
       render();
     }
 
     function nobodyGuessed() {
-      saveHistorySnapshot('Ingen gissade rätt (0p)');
-      canvasStrokes = [];
-      state.activeRound = null;
+      stopTimers();
+      const drawer = state.players[state.currentPlayerIndex];
+      const word = state.activeRound ? state.activeRound.selectedWord : '';
+
+      // Spara komplett snapshot för ångra / ändra
+      state.history.push({
+        players: state.players.map(p => ({ ...p })),
+        currentPlayerIndex: state.currentPlayerIndex,
+        round: state.activeRound ? {
+          categoryId: state.activeRound.categoryId,
+          selectedWord: state.activeRound.selectedWord,
+          selectedPoints: state.activeRound.selectedPoints
+        } : null,
+        outcome: 'none',
+        guesserIds: [],
+        label: `${drawer.name}: 0p`
+      });
+      if (state.history.length > 10) state.history.shift();
+
       state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+      state.activeRound = null;
       state.screen = 'turn';
       saveState();
       render();
-      showToast('Ingen poäng denna runda – nästa spelare!');
+      showToast(`Ordet var "${word}" – inga poäng`);
     }
 
-    function awardPointsToGuesser(guesserId) {
+    function toggleGuesserSelection(guesserId) {
+      if (!state.activeRound) return;
+      if (!Array.isArray(state.activeRound.selectedGuesserIds)) {
+        state.activeRound.selectedGuesserIds = [];
+      }
+      const idx = state.activeRound.selectedGuesserIds.indexOf(guesserId);
+      if (idx >= 0) {
+        state.activeRound.selectedGuesserIds.splice(idx, 1);
+      } else {
+        state.activeRound.selectedGuesserIds.push(guesserId);
+      }
+      render();
+    }
+
+    function confirmAwardPoints() {
       const drawer = state.players[state.currentPlayerIndex];
-      const guesser = state.players.find(p => p.id === guesserId);
-      if (!drawer || !guesser || !state.activeRound) return;
+      const round = state.activeRound;
+      if (!drawer || !round) return;
 
-      const usedClue = state.activeRound.usedClue;
-      const guesserPts = usedClue ? 1 : 2;
-      const drawerPts = usedClue ? 2 : state.activeRound.selectedPoints;
-
-      saveHistorySnapshot(`${guesser.name} (+${guesserPts}p) & ${drawer.name} (+${drawerPts}p)`);
-
-      guesser.score += guesserPts;
-      drawer.score += drawerPts;
-
-      canvasStrokes = [];
-      state.activeRound = null;
-
-      // Kolla om någon nått målpoängen
-      const leaders = state.players
-        .filter(p => p.score >= state.settings.targetScore)
-        .sort((a, b) => b.score - a.score);
-
-      if (leaders.length > 0) {
-        state.winnerId = leaders[0].id;
-        state.screen = 'winner';
-        saveState();
-        render();
-        SFX.win();
+      const guesserIds = (round.selectedGuesserIds || []).filter(id => id !== drawer.id);
+      if (guesserIds.length === 0) {
+        showToast('Välj minst en spelare som gissade rätt');
         return;
       }
 
-      state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
-      state.screen = 'turn';
+      const guessers = guesserIds
+        .map(id => state.players.find(p => p.id === id))
+        .filter(Boolean);
+      if (guessers.length === 0) return;
+
+      const guesserPts = round.usedClue ? 1 : 2;
+      const drawerPts = round.usedClue ? 2 : round.selectedPoints;
+      const guesserNames = guessers.map(g => g.name).join(' & ');
+
+      // Spara komplett snapshot för ångra / ändra
+      state.history.push({
+        players: state.players.map(p => ({ ...p })),
+        currentPlayerIndex: state.currentPlayerIndex,
+        round: {
+          categoryId: round.categoryId,
+          selectedWord: round.selectedWord,
+          selectedPoints: round.selectedPoints
+        },
+        outcome: round.usedClue ? 'with_clue' : 'before_time',
+        guesserIds: guessers.map(g => g.id),
+        label: `${guesserNames} +${guesserPts}p, ${drawer.name} +${drawerPts}p`
+      });
+      if (state.history.length > 10) state.history.shift();
+
+      guessers.forEach(g => { g.score += guesserPts; });
+      drawer.score += drawerPts;
+
+      // Kolla vinnare (högst poäng bland de som nått målpoäng)
+      const reachedGoal = state.players.filter(p => p.score >= state.settings.targetScore);
+      if (reachedGoal.length > 0) {
+        reachedGoal.sort((a, b) => b.score - a.score);
+        state.winnerId = reachedGoal[0].id;
+        state.activeRound = null;
+        state.screen = 'winner';
+        SFX.win();
+      } else {
+        state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+        state.activeRound = null;
+        state.screen = 'turn';
+        showToast(`${guesserNames} +${guesserPts}p • ${drawer.name} +${drawerPts}p`);
+      }
+
       saveState();
       render();
-      showToast(`🎉 ${guesser.name} +${guesserPts}p, ${drawer.name} +${drawerPts}p!`);
     }
 
-    function saveHistorySnapshot(label) {
-      state.history.push({
-        label,
-        players: state.players.map(p => ({ ...p })),
-        currentPlayerIndex: state.currentPlayerIndex
-      });
-      if (state.history.length > 15) state.history.shift();
+    function openEditLastRound() {
+      closeMenu();
+      if (state.history.length === 0) {
+        showToast('Ingen runda att ångra ännu');
+        return;
+      }
+      stopTimers();
+      const last = state.history[state.history.length - 1];
+      editDraft = {
+        outcome: last.outcome || 'none',
+        guesserIds: Array.isArray(last.guesserIds) ? last.guesserIds.slice() : [],
+        returnScreen: state.screen === 'edit_last_round' ? 'turn' : state.screen
+      };
+      state.screen = 'edit_last_round';
+      render();
+    }
+
+    function cancelEditLastRound() {
+      const target = (editDraft && editDraft.returnScreen) || 'turn';
+      editDraft = null;
+      state.screen = target;
+      render();
+    }
+
+    function setEditOutcome(outcome) {
+      if (!editDraft) return;
+      editDraft.outcome = outcome;
+      if (outcome === 'none') {
+        editDraft.guesserIds = [];
+      }
+      render();
+    }
+
+    function toggleEditGuesser(playerId) {
+      if (!editDraft) return;
+      const idx = editDraft.guesserIds.indexOf(playerId);
+      if (idx >= 0) {
+        editDraft.guesserIds.splice(idx, 1);
+      } else {
+        editDraft.guesserIds.push(playerId);
+      }
+      render();
+    }
+
+    function saveEditedLastRound() {
+      if (!editDraft || state.history.length === 0) return;
+
+      const last = state.history[state.history.length - 1];
+      const restoredPlayers = last.players.map(p => ({ ...p }));
+      const drawerIdx = last.currentPlayerIndex;
+      const drawer = restoredPlayers[drawerIdx];
+      const cardPts = (last.round && last.round.selectedPoints) ? last.round.selectedPoints : 3;
+
+      let newLabel = `${drawer.name}: 0p`;
+      let finalGuesserIds = [];
+
+      if (editDraft.outcome !== 'none') {
+        finalGuesserIds = editDraft.guesserIds.filter(id => id !== drawer.id);
+        if (finalGuesserIds.length === 0) {
+          showToast('Välj minst en spelare som gissade rätt');
+          return;
+        }
+        const guessers = finalGuesserIds
+          .map(id => restoredPlayers.find(p => p.id === id))
+          .filter(Boolean);
+
+        const guesserPts = editDraft.outcome === 'with_clue' ? 1 : 2;
+        const drawerPts = editDraft.outcome === 'with_clue' ? 2 : cardPts;
+        guessers.forEach(g => { g.score += guesserPts; });
+        drawer.score += drawerPts;
+
+        const names = guessers.map(g => g.name).join(' & ');
+        newLabel = `${names} +${guesserPts}p, ${drawer.name} +${drawerPts}p`;
+      }
+
+      // Uppdatera senaste historikposten
+      state.history[state.history.length - 1] = {
+        ...last,
+        outcome: editDraft.outcome,
+        guesserIds: finalGuesserIds,
+        label: newLabel
+      };
+
+      state.players = restoredPlayers;
+      state.activeRound = null;
+      editDraft = null;
+
+      // Kolla om någon vunnit efter ändringen
+      const reachedGoal = state.players.filter(p => p.score >= state.settings.targetScore);
+      if (reachedGoal.length > 0) {
+        reachedGoal.sort((a, b) => b.score - a.score);
+        state.winnerId = reachedGoal[0].id;
+        state.screen = 'winner';
+        SFX.win();
+      } else {
+        state.winnerId = null;
+        state.currentPlayerIndex = (drawerIdx + 1) % state.players.length;
+        state.screen = 'turn';
+      }
+
+      saveState();
+      render();
+      showToast(`✅ Rundan uppdaterad (${newLabel})`);
     }
 
     function undoLastRound() {
-      if (!state.history.length) return;
+      if (state.history.length === 0) return;
       const prev = state.history.pop();
       state.players = prev.players;
       state.currentPlayerIndex = prev.currentPlayerIndex;
       state.activeRound = null;
       state.winnerId = null;
+      editDraft = null;
       state.screen = 'turn';
       saveState();
       render();
-      showToast('↩️ Senaste rundan ångrad');
+      showToast(`↩️ ${state.players[state.currentPlayerIndex].name} får göra om rundan`);
     }
 
     function playAgainSamePlayers() {
-      state.players.forEach(p => { p.score = 0; });
+      initAudio();
+      stopTimers();
+      state.players = state.players.map(p => ({ ...p, score: 0 }));
       state.currentPlayerIndex = 0;
       state.history = [];
       state.activeRound = null;
       state.winnerId = null;
       state.screen = 'turn';
+      canvasStrokes = [];
       saveState();
       render();
     }
 
     function goToSetup() {
       stopTimers();
-      releaseWakeLock();
+      cleanupCanvasObserver();
       state.activeRound = null;
       state.winnerId = null;
       state.screen = 'setup';
@@ -1357,38 +1320,50 @@
       render();
     }
 
-    /* --- Meny & Bekräftelsemodaler --- */
+    function resetUsedWords() {
+      ALL_CATEGORY_IDS.forEach(id => { state.usedWords[id] = { easy: [], hard: [] }; });
+      saveState();
+      closeMenu();
+      showToast('🔄 Alla ord har återställts!');
+    }
+
+    /* --- MENY & BEKRÄFTELSE-MODALER --- */
     function openMenu() {
       const modal = document.getElementById('menu-modal');
       const actions = document.getElementById('menu-actions');
       if (!modal || !actions) return;
 
       const inGame = state.screen !== 'setup';
-      let html = '';
+      const canUndo = inGame && state.history.length > 0;
+      const lastLabel = canUndo ? state.history[state.history.length - 1].label : '';
 
-      if (inGame && state.history.length > 0 && state.screen === 'turn') {
-        html += `
-          <button onclick="closeMenu(); undoLastRound();" class="w-full py-3 px-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-sm hover:bg-amber-100 active:scale-95 transition">
-            ↩️ Ångra senaste rundan
+      actions.innerHTML = `
+        ${canUndo ? `
+          <button type="button" onclick="openEditLastRound()"
+            class="w-full py-3 px-4 rounded-2xl bg-amber-50 text-amber-900 border border-amber-200 font-extrabold text-sm hover:bg-amber-100 active:scale-95 transition text-left flex items-center justify-between gap-2">
+            <div>
+              <div>↩️ Ångra / Ändra senaste rundan</div>
+              <div class="text-[11px] font-semibold text-amber-700 mt-0.5">${escapeHtml(lastLabel)}</div>
+            </div>
+            <span class="text-amber-600 font-black">→</span>
           </button>
-        `;
-      }
-
-      if (inGame) {
-        html += `
-          <button onclick="closeMenu(); askConfirm('Avsluta pågående match?', 'Poängställningen nollställs och du kommer tillbaka till inställningarna.', goToSetup);" class="w-full py-3 px-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold text-sm hover:bg-rose-100 active:scale-95 transition">
-            🏁 Avsluta match / Inställningar
+        ` : ''}
+        ${inGame ? `
+          <button type="button" onclick="confirmAction('Avsluta pågående match?', 'Ni kommer tillbaka till inställningarna och poängen nollställs.', goToSetup)"
+            class="w-full py-3 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 font-extrabold text-sm hover:bg-rose-100 active:scale-95 transition">
+            🏠 Avsluta match &amp; gå till start
           </button>
-        `;
-      }
-
-      html += `
-        <button onclick="closeMenu(); askConfirm('Nollställ använda ord?', 'Alla 280 ord blir tillgängliga igen i kommande rundor.', resetUsedWords);" class="w-full py-3 px-4 rounded-xl bg-stone-100 text-stone-700 font-bold text-sm hover:bg-stone-200 active:scale-95 transition">
+        ` : ''}
+        <button type="button" onclick="confirmAction('Nollställ använda ord?', 'Alla 280 ord kan dyka upp igen från start.', resetUsedWords)"
+          class="w-full py-3 rounded-2xl bg-stone-100 text-stone-700 font-extrabold text-sm hover:bg-stone-200 active:scale-95 transition">
           🔄 Nollställ använda ord
+        </button>
+        <button type="button" onclick="closeMenu()"
+          class="w-full py-3 rounded-2xl bg-stone-900 text-white font-extrabold text-sm hover:bg-stone-800 active:scale-95 transition">
+          Stäng meny
         </button>
       `;
 
-      actions.innerHTML = html;
       modal.classList.remove('hidden');
     }
 
@@ -1397,92 +1372,245 @@
       if (modal) modal.classList.add('hidden');
     }
 
-    function resetUsedWords() {
-      ALL_CATEGORY_IDS.forEach(id => { state.usedWords[id] = { easy: [], hard: [] }; });
-      saveState();
-      showToast('✨ Alla ord är återställda!');
-    }
+    function confirmAction(title, text, onOk) {
+      closeMenu();
+      const modal = document.getElementById('confirm-modal');
+      const titleEl = document.getElementById('confirm-title');
+      const textEl = document.getElementById('confirm-text');
+      const okBtn = document.getElementById('confirm-ok-btn');
+      if (!modal || !titleEl || !textEl || !okBtn) return;
 
-    function askConfirm(title, text, onConfirm) {
-      document.getElementById('confirm-title').textContent = title;
-      document.getElementById('confirm-text').textContent = text;
-      confirmCallback = onConfirm;
-      document.getElementById('confirm-modal').classList.remove('hidden');
+      titleEl.textContent = title;
+      textEl.textContent = text;
+      confirmCallback = onOk;
+      okBtn.onclick = () => {
+        const cb = confirmCallback;
+        closeConfirm();
+        if (typeof cb === 'function') cb();
+      };
+      modal.classList.remove('hidden');
     }
 
     function closeConfirm() {
-      document.getElementById('confirm-modal').classList.add('hidden');
+      const modal = document.getElementById('confirm-modal');
+      if (modal) modal.classList.add('hidden');
       confirmCallback = null;
     }
 
-    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
-      const cb = confirmCallback;
-      closeConfirm();
-      if (typeof cb === 'function') cb();
-    });
+    /* =========================================================================
+       6. INBYGGD RITYTA (POINTER EVENTS, RESIZEOBSERVER & PROPORTIONELL FÖRHANDSVISNING)
+       ========================================================================= */
+    function setDrawTool(tool) {
+      drawTool = tool;
+      const penBtn = document.getElementById('tool-pen');
+      const eraserBtn = document.getElementById('tool-eraser');
+      if (penBtn && eraserBtn) {
+        const activeClass = 'flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 bg-stone-900 text-white shadow-sm active:scale-95 transition';
+        const idleClass = 'flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 active:scale-95 transition';
+        penBtn.className = tool === 'pen' ? activeClass : idleClass;
+        eraserBtn.className = tool === 'eraser' ? activeClass : idleClass;
+      }
+    }
+
+    function clearDrawingCanvas() {
+      canvasStrokes = [];
+      currentStroke = null;
+      const canvas = document.getElementById('sketch-canvas');
+      if (canvas) redrawStrokesOnCanvas(canvas, canvasStrokes);
+    }
+
+    function renderStrokeSegment(ctx, p0, p1, tool, w, h, offsetX = 0, offsetY = 0) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const baseScale = Math.min(w, h) / 360;
+      if (tool === 'eraser') {
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = Math.max(14, 24 * baseScale);
+      } else {
+        ctx.strokeStyle = '#1C1917';
+        ctx.lineWidth = Math.max(3, 4.5 * baseScale);
+      }
+      ctx.beginPath();
+      ctx.moveTo(offsetX + p0.x * w, offsetY + p0.y * h);
+      ctx.lineTo(offsetX + p1.x * w, offsetY + p1.y * h);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function redrawStrokesOnCanvas(canvas, strokes, preserveAspectRatio = false) {
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cssW = canvas.clientWidth || 300;
+      const cssH = canvas.clientHeight || 300;
+
+      if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      // Beräkna rityta (contain-passning med bevarat bildförhållande på ledtrådsskärmen)
+      let drawW = cssW;
+      let drawH = cssH;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      if (preserveAspectRatio && lastCanvasAspectRatio > 0) {
+        const containerRatio = cssW / cssH;
+        if (containerRatio > lastCanvasAspectRatio) {
+          drawH = cssH;
+          drawW = drawH * lastCanvasAspectRatio;
+          offsetX = (cssW - drawW) / 2;
+        } else {
+          drawW = cssW;
+          drawH = drawW / lastCanvasAspectRatio;
+          offsetY = (cssH - drawH) / 2;
+        }
+      }
+
+      strokes.forEach(stroke => {
+        const pts = stroke.points;
+        if (!pts || pts.length === 0) return;
+        if (pts.length === 1) {
+          renderStrokeSegment(ctx, pts[0], { x: pts[0].x + 0.0005, y: pts[0].y + 0.0005 }, stroke.tool, drawW, drawH, offsetX, offsetY);
+          return;
+        }
+        for (let i = 1; i < pts.length; i++) {
+          renderStrokeSegment(ctx, pts[i - 1], pts[i], stroke.tool, drawW, drawH, offsetX, offsetY);
+        }
+      });
+    }
+
+    function initDrawingCanvas() {
+      cleanupCanvasObserver();
+      const canvas = document.getElementById('sketch-canvas');
+      if (!canvas) return;
+
+      const syncSize = () => {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        if (w > 20 && h > 20) {
+          lastCanvasAspectRatio = w / h;
+          redrawStrokesOnCanvas(canvas, canvasStrokes, false);
+        }
+      };
+
+      requestAnimationFrame(syncSize);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        canvasResizeObserver = new ResizeObserver(() => syncSize());
+        canvasResizeObserver.observe(canvas);
+      }
+
+      const getNormPoint = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / (rect.width || 1)));
+        const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / (rect.height || 1)));
+        return { x, y };
+      };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (isDrawingPointer) return;
+        e.preventDefault();
+        isDrawingPointer = true;
+        activePointerId = e.pointerId;
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+
+        const pt = getNormPoint(e);
+        currentStroke = { tool: drawTool, points: [pt] };
+        canvasStrokes.push(currentStroke);
+
+        const ctx = canvas.getContext('2d');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        renderStrokeSegment(ctx, pt, { x: pt.x + 0.0005, y: pt.y + 0.0005 }, drawTool, canvas.clientWidth, canvas.clientHeight);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!isDrawingPointer || e.pointerId !== activePointerId || !currentStroke) return;
+        e.preventDefault();
+        const pt = getNormPoint(e);
+        const prev = currentStroke.points[currentStroke.points.length - 1];
+        currentStroke.points.push(pt);
+
+        const ctx = canvas.getContext('2d');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        renderStrokeSegment(ctx, prev, pt, currentStroke.tool, canvas.clientWidth, canvas.clientHeight);
+      });
+
+      const endStroke = (e) => {
+        if (!isDrawingPointer || e.pointerId !== activePointerId) return;
+        isDrawingPointer = false;
+        activePointerId = null;
+        currentStroke = null;
+        try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+
+      canvas.addEventListener('pointerup', endStroke);
+      canvas.addEventListener('pointercancel', endStroke);
+    }
+
+    function initClueSketchPreview() {
+      const preview = document.getElementById('clue-sketch-preview');
+      if (!preview) return;
+      requestAnimationFrame(() => {
+        redrawStrokesOnCanvas(preview, canvasStrokes, true);
+      });
+    }
 
     /* =========================================================================
-       7. RENDERING AV ALLA SKÄRMAR
+       7. RENDERING AV ALLA VYER
        ========================================================================= */
-    function updateHeader() {
-      const iconSound = document.getElementById('icon-sound');
-      const subtitle = document.getElementById('header-subtitle');
-      if (iconSound) iconSound.textContent = state.settings.sound ? '🔊' : '🔇';
-      if (subtitle) {
+    function updateHeaderUI() {
+      const soundIcon = document.getElementById('icon-sound');
+      if (soundIcon) {
+        soundIcon.textContent = state.settings.sound ? '🔊' : '🔇';
+      }
+      const sub = document.getElementById('header-subtitle');
+      if (sub) {
         if (state.screen === 'setup') {
-          subtitle.textContent = 'Inställningar';
+          sub.textContent = 'Sällskapsspel';
         } else {
-          const modeLabel = state.settings.drawMode === 'screen' ? 'Skärmritning' : 'Papper & penna';
-          subtitle.textContent = `Först till ${state.settings.targetScore}p • ${modeLabel}`;
+          sub.textContent = `Mål: ${state.settings.targetScore}p • ${state.settings.drawTime}s`;
         }
       }
     }
 
     function render() {
-      updateHeader();
+      updateHeaderUI();
+      cleanupCanvasObserver();
+
       const main = document.getElementById('main-content');
       if (!main) return;
 
+      let html = '';
       switch (state.screen) {
-        case 'setup':
-          main.innerHTML = renderSetup();
-          break;
-        case 'turn':
-          main.innerHTML = renderTurn();
-          break;
-        case 'choose_category':
-          main.innerHTML = renderChooseCategory();
-          break;
-        case 'choose_word':
-          main.innerHTML = renderChooseWord();
-          break;
-        case 'ready':
-          main.innerHTML = renderReady();
-          break;
-        case 'prep':
-          main.innerHTML = renderPrep();
-          break;
-        case 'drawing':
-          main.innerHTML = renderDrawing();
-          if (state.settings.drawMode === 'screen') {
-            initDrawingCanvas();
-          }
-          break;
-        case 'clue':
-          main.innerHTML = renderClue();
-          if (state.settings.drawMode === 'screen' && canvasStrokes.length > 0) {
-            initCluePreviewCanvas();
-          }
-          break;
-        case 'who_guessed':
-          main.innerHTML = renderWhoGuessed();
-          break;
-        case 'winner':
-          main.innerHTML = renderWinner();
-          break;
-        default:
-          state.screen = 'setup';
-          main.innerHTML = renderSetup();
+        case 'setup': html = renderSetup(); break;
+        case 'turn': html = renderTurn(); break;
+        case 'choose_category': html = renderChooseCategory(); break;
+        case 'choose_word': html = renderChooseWord(); break;
+        case 'ready': html = renderReady(); break;
+        case 'prep': html = renderPrep(); break;
+        case 'drawing': html = renderDrawing(); break;
+        case 'clue': html = renderClue(); break;
+        case 'who_guessed': html = renderWhoGuessed(); break;
+        case 'edit_last_round': html = renderEditLastRound(); break;
+        case 'winner': html = renderWinner(); break;
+        default: html = renderSetup();
+      }
+
+      main.innerHTML = html;
+
+      if (state.screen === 'drawing' && state.settings.drawMode === 'screen') {
+        initDrawingCanvas();
+      } else if (state.screen === 'clue' && state.settings.drawMode === 'screen' && canvasStrokes.length > 0) {
+        initClueSketchPreview();
       }
     }
 
@@ -1490,8 +1618,8 @@
     function renderSetup() {
       const selectedCats = state.settings.selectedCategories || [];
       const catCount = selectedCats.length;
+      const valfriStep = getValfriInterval();
       const canStart = state.setupPlayers.length >= 2 && catCount >= 3 && catCount <= 5;
-      const valfriStep = catCount >= 3 ? catCount + 1 : 6;
 
       return `
         <div class="space-y-5 animate-pop">
@@ -1597,11 +1725,11 @@
               }).join('')}
             </div>
 
-            <!-- Valfri-rutor På/Av -->
+            <!-- Extra Valfri-rutor På/Av -->
             <div class="mt-3.5 pt-3.5 border-t border-stone-100 flex items-center justify-between gap-3">
               <div>
-                <div class="text-sm font-extrabold text-stone-800">✨ Inkludera Valfri-rutor</div>
-                <div class="text-xs text-stone-500 font-medium">Välj egen kategori på var ${valfriStep}:e ruta</div>
+                <div class="text-sm font-extrabold text-stone-800">✨ Extra Valfri-rutor</div>
+                <div class="text-xs text-stone-500 font-medium">Start är alltid Valfri • extra på var ${valfriStep}:e ruta</div>
               </div>
               <button type="button" onclick="setSetting('includeValfri', ${!state.settings.includeValfri})"
                 aria-pressed="${state.settings.includeValfri}"
@@ -1695,9 +1823,9 @@
             </button>
 
             ${state.history.length > 0 ? `
-              <button type="button" onclick="undoLastRound()"
+              <button type="button" onclick="openEditLastRound()"
                 class="mt-2.5 text-xs font-bold text-stone-400 hover:text-stone-700 py-1 px-2 transition">
-                ↩️ Ångra senaste rundan (${escapeHtml(state.history[state.history.length - 1].label)})
+                ↩️ Ångra / Ändra senaste rundan (${escapeHtml(state.history[state.history.length - 1].label)})
               </button>
             ` : ''}
           </section>
@@ -1789,7 +1917,7 @@
         }
         if (isReversed) rowSquares.reverse();
 
-        const cellsHtml = rowSquares.map((sq, visualIdx) => {
+        const cellsHtml = rowSquares.map((sq) => {
           if (sq === null) {
             return `<div class="h-16"></div>`;
           }
@@ -1849,9 +1977,9 @@
         `);
       }
 
-      // Teckenförklaring för aktiva kategorier
+      // Teckenförklaring för aktiva kategorier (Valfri finns alltid med via START-rutan)
       const activeCats = getActiveCategoryIds().map(id => CATEGORIES[id]);
-      if (state.settings.includeValfri) activeCats.push(CATEGORIES.valfri);
+      activeCats.push(CATEGORIES.valfri);
 
       return `
         <div class="space-y-1">
@@ -2080,15 +2208,17 @@
               </div>
             </div>
 
-            <!-- Rityta (med svävande tjuvkik-overlay så canvasen aldrig hoppar) -->
-            <div class="relative flex-1 min-h-[320px] sm:min-h-[380px] bg-white rounded-3xl border-2 border-stone-200 shadow-inner overflow-hidden">
-              <div id="drawing-peek-area" class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-20">
+            <!-- Stor vit rityta (absolute inset-0 så canvas alltid fyller hela rutan) -->
+            <div class="relative flex-1 min-h-[320px] bg-white rounded-3xl border-2 border-stone-200/90 shadow-inner overflow-hidden">
+              <canvas id="sketch-canvas" class="drawing-canvas absolute inset-0 w-full h-full block"></canvas>
+
+              <!-- Svävande tjuvkik-ruta överst på canvasen -->
+              <div id="drawing-peek-area" class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-10">
                 ${renderDrawingPeekInner()}
               </div>
-              <canvas id="sketch-canvas" class="drawing-canvas absolute inset-0 block w-full h-full"></canvas>
             </div>
 
-            <!-- Enkla verktyg: Linje (Penna), Sudd, Starta om (Rensa) -->
+            <!-- Verktygsrad: Linje, Sudd, Rensa -->
             <div class="flex items-center gap-2">
               <button id="tool-pen" type="button" onclick="setDrawTool('pen')"
                 class="flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${drawTool === 'pen' ? 'bg-stone-900 text-white shadow-sm' : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50'} active:scale-95 transition">
@@ -2104,100 +2234,102 @@
               </button>
             </div>
 
-            <!-- Rätt gissat-knapp -->
+            <!-- Huvudknapp: Någon gissade rätt -->
             <button type="button" onclick="guessedBeforeTimeUp()"
               class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black text-base shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition">
-              ✅ Rätt gissat!
+              🎉 Rätt gissat!
             </button>
           </div>
         `;
       }
 
-      // LÄGE 2: Papper & penna (Stor cirkulär timer)
+      // LÄGE 2: Papper & penna (stor cirkulär timer för bordet)
       const circumference = 2 * Math.PI * 88;
+      const progress = Math.max(0, Math.min(1, (round.endTime - Date.now()) / (state.settings.drawTime * 1000)));
+      const dashOffset = circumference * (1 - progress);
+
       return `
-        <div class="flex-1 flex flex-col justify-between items-center gap-5 animate-pop py-2">
+        <div class="flex-1 flex flex-col justify-between items-center gap-4 py-2">
           <div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-extrabold ${cat.badge}">
             ${cat.icon} ${cat.name} • ${round.selectedPoints} poäng
           </div>
 
-          <!-- Cirkulär nedräkning -->
-          <div class="relative w-52 h-52 flex items-center justify-center">
+          <!-- Stor cirkulär timer -->
+          <div class="relative w-56 h-56 flex items-center justify-center">
             <svg class="w-full h-full" viewBox="0 0 200 200">
               <circle cx="100" cy="100" r="88" fill="none" stroke="#E7E5E4" stroke-width="12" />
-              <circle id="draw-timer-ring" class="timer-ring-circle" cx="100" cy="100" r="88"
-                fill="none" stroke="#10B981" stroke-width="12" stroke-linecap="round"
-                stroke-dasharray="${circumference}" stroke-dashoffset="0" />
+              <circle id="draw-timer-ring" class="timer-ring-circle" cx="100" cy="100" r="88" fill="none"
+                stroke="#10B981" stroke-width="12" stroke-linecap="round"
+                stroke-dasharray="${circumference}" stroke-dashoffset="${dashOffset}" />
             </svg>
             <div class="absolute inset-0 flex flex-col items-center justify-center">
               <span id="draw-timer-text" class="text-5xl font-black text-stone-900 tabular-nums">${formatTime(remaining)}</span>
-              <span class="text-xs font-bold text-stone-400 uppercase tracking-wider mt-1">Kvar</span>
+              <span class="text-xs font-bold uppercase tracking-wider text-stone-400 mt-1">Kvar att rita</span>
             </div>
           </div>
 
-          <!-- Tjuvkika-yta -->
+          <!-- Tjuvkik-knapp / dolt ord -->
           <div id="drawing-peek-area" class="w-full">
             ${renderDrawingPeekInner()}
           </div>
 
-          <!-- Rätt gissat -->
+          <!-- Huvudknapp -->
           <button type="button" onclick="guessedBeforeTimeUp()"
             class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black text-lg shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition">
-            ✅ Rätt gissat!
+            🎉 Rätt gissat!
           </button>
         </div>
       `;
     }
 
-    /* --- 7.8 TIDEN UTE -> LEDTRÅD (FÖRSTA BOKSTAVEN) --- */
+    /* --- 7.8 TIDEN UTE -> AUTOMATISK BOKSTAVSLEDTRÅD --- */
     function renderClue() {
       const round = state.activeRound;
-      const firstLetter = (round.selectedWord || '?').trim().charAt(0).toUpperCase();
-      const showSketch = state.settings.drawMode === 'screen' && canvasStrokes.length > 0;
+      const word = (round && round.selectedWord) || '?';
+      const firstLetter = word.trim().charAt(0).toUpperCase();
+      const hasSketch = state.settings.drawMode === 'screen' && canvasStrokes.length > 0;
 
       return `
-        <div class="flex-1 flex flex-col justify-center items-center text-center gap-4 animate-pop">
-          <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold">
-            ⏰ Tiden är ute!
+        <div class="flex-1 flex flex-col justify-center gap-4 animate-pop">
+          <div class="text-center space-y-1">
+            <span class="inline-block px-3 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold uppercase tracking-wider">
+              ⏰ Tiden är ute!
+            </span>
+            <h2 class="text-2xl font-black text-stone-900">Sista chansen med ledtråd</h2>
+            <p class="text-xs text-stone-500 font-medium">Ge första bokstaven i ordet och se om någon klarar det.</p>
           </div>
 
-          <h2 class="text-2xl font-black text-stone-900">Ge första bokstaven!</h2>
-
-          ${showSketch ? `
-            <div class="w-full flex items-center gap-3">
-              <div class="relative flex-1 h-56 bg-white rounded-2xl border-2 border-stone-200 overflow-hidden shadow-inner">
-                <canvas id="clue-sketch-preview" class="absolute inset-0 block w-full h-full"></canvas>
+          ${hasSketch ? `
+            <!-- Skiss med bevarad proportion bredvid bokstaven -->
+            <div class="grid grid-cols-2 gap-3 items-stretch">
+              <div class="bg-white rounded-3xl border-2 border-stone-200/80 p-2 shadow-sm flex items-center justify-center min-h-[170px] overflow-hidden">
+                <canvas id="clue-sketch-preview" class="w-full h-44 block rounded-2xl"></canvas>
               </div>
-              <div class="flex flex-col items-center gap-1.5 shrink-0">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-stone-400">Bokstav</span>
-                <div class="w-20 h-20 rounded-3xl bg-amber-100 border-4 border-amber-400 flex items-center justify-center shadow-md">
-                  <span class="text-4xl font-black text-amber-900">${escapeHtml(firstLetter)}</span>
-                </div>
+              <div class="bg-amber-50 rounded-3xl border-2 border-amber-300 p-4 flex flex-col items-center justify-center text-center shadow-sm">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 mb-1">Första bokstaven</span>
+                <span class="text-6xl font-black text-stone-900 leading-none">${escapeHtml(firstLetter)}</span>
               </div>
             </div>
           ` : `
-            <div class="w-24 h-24 rounded-3xl bg-amber-100 border-4 border-amber-400 flex items-center justify-center shadow-md">
-              <span class="text-5xl font-black text-amber-900">${escapeHtml(firstLetter)}</span>
+            <div class="bg-amber-50 rounded-3xl border-2 border-amber-300 p-6 text-center shadow-sm">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-amber-700 mb-1">Första bokstaven</div>
+              <div class="text-7xl font-black text-stone-900 leading-none">${escapeHtml(firstLetter)}</div>
             </div>
           `}
 
-          <p class="text-xs text-stone-500 font-medium max-w-[320px]">
-            Gissar någon rätt med ledtråd får gissaren <strong>1p</strong> och ritaren <strong>2p</strong>.
-          </p>
-
-          <div class="w-full space-y-2.5 pt-1">
+          <div class="space-y-2.5 pt-1">
             <button type="button" onclick="guessedWithClue()"
-              class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base shadow-lg shadow-emerald-600/20 active:scale-[0.98] transition">
-              🎉 Rätt med ledtråd! (1p / 2p)
+              class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-white font-black text-base shadow-lg shadow-orange-500/25 active:scale-[0.98] transition">
+              🔤 Någon gissade rätt! (1p / 2p)
             </button>
 
             <button type="button" onclick="guessedBeforeTimeUp()"
-              class="w-full py-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-900 font-extrabold text-sm hover:bg-amber-100 active:scale-[0.98] transition">
+              class="w-full py-3.5 rounded-2xl bg-emerald-50 border-2 border-emerald-300 text-emerald-800 font-extrabold text-sm hover:bg-emerald-100 active:scale-[0.98] transition">
               ⚡ Hann precis innan tiden! (2p / ${round.selectedPoints}p)
             </button>
 
             <button type="button" onclick="nobodyGuessed()"
-              class="w-full py-3 rounded-2xl bg-white border border-stone-200 text-stone-700 font-extrabold text-sm hover:bg-stone-50 active:scale-95 transition">
+              class="w-full py-3.5 rounded-2xl bg-white border border-stone-200 text-stone-600 font-bold text-sm hover:bg-stone-50 active:scale-[0.98] transition">
               ❌ Ingen klarade det (0p)
             </button>
           </div>
@@ -2205,14 +2337,16 @@
       `;
     }
 
-    /* --- 7.9 VEM GISSADE RÄTT? --- */
+    /* --- 7.9 VEM GISSADE RÄTT? (EN ELLER FLERA SAMTIDIGT) --- */
     function renderWhoGuessed() {
       const drawer = state.players[state.currentPlayerIndex];
       const round = state.activeRound;
       const others = state.players.filter(p => p.id !== drawer.id);
+      const selectedIds = round.selectedGuesserIds || [];
 
       const guesserPts = round.usedClue ? 1 : 2;
       const drawerPts = round.usedClue ? 2 : round.selectedPoints;
+      const canConfirm = selectedIds.length > 0;
 
       return `
         <div class="flex-1 flex flex-col justify-center gap-4 animate-pop">
@@ -2222,27 +2356,153 @@
             </span>
             <h2 class="text-2xl font-black text-stone-900">Vem gissade rätt?</h2>
             <p class="text-xs text-stone-500 font-medium">
-              Gissaren får <strong>+${guesserPts}p</strong> och ${escapeHtml(drawer.name)} får <strong>+${drawerPts}p</strong>
+              Välj en eller flera om ni gissade samtidigt • <strong>+${guesserPts}p var</strong> &amp; ${escapeHtml(drawer.name)} får <strong>+${drawerPts}p</strong>
             </p>
           </div>
 
           <div class="space-y-2.5">
-            ${others.map(p => `
-              <button type="button" onclick="awardPointsToGuesser('${p.id}')"
-                class="w-full p-4 rounded-2xl bg-white border-2 border-stone-200/80 hover:border-emerald-400 hover:bg-emerald-50/40 flex items-center justify-between gap-3 shadow-xs active:scale-[0.98] transition">
-                <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-full text-white font-black text-sm flex items-center justify-center shadow-xs" style="background-color: ${p.color}">
-                    ${escapeHtml(getInitials(p.name))}
+            ${others.map(p => {
+              const isSelected = selectedIds.includes(p.id);
+              return `
+                <button type="button" onclick="toggleGuesserSelection('${p.id}')"
+                  class="w-full p-4 rounded-2xl border-2 flex items-center justify-between gap-3 shadow-xs active:scale-[0.98] transition ${isSelected ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20' : 'bg-white border-stone-200/80 hover:border-emerald-300'}">
+                  <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full text-white font-black text-sm flex items-center justify-center shadow-xs" style="background-color: ${p.color}">
+                      ${escapeHtml(getInitials(p.name))}
+                    </div>
+                    <div class="text-left">
+                      <div class="font-extrabold text-base text-stone-900">${escapeHtml(p.name)}</div>
+                      <div class="text-xs font-semibold text-stone-400">${p.score} poäng nu</div>
+                    </div>
                   </div>
-                  <div class="text-left">
-                    <div class="font-extrabold text-base text-stone-900">${escapeHtml(p.name)}</div>
-                    <div class="text-xs font-semibold text-stone-400">${p.score} poäng nu</div>
+                  <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-1 rounded-xl font-black text-xs ${isSelected ? 'bg-emerald-500 text-white' : 'bg-emerald-100 text-emerald-800'}">+${guesserPts}p</span>
+                    <span class="w-6 h-6 rounded-full border-2 flex items-center justify-center text-xs font-black ${isSelected ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-stone-300 text-transparent'}">✓</span>
                   </div>
-                </div>
-                <span class="px-3 py-1 rounded-xl bg-emerald-100 text-emerald-800 font-black text-xs">+${guesserPts}p</span>
-              </button>
-            `).join('')}
+                </button>
+              `;
+            }).join('')}
           </div>
+
+          <button type="button" onclick="confirmAwardPoints()" ${canConfirm ? '' : 'disabled'}
+            class="w-full py-4 rounded-2xl font-black text-base shadow-lg transition active:scale-[0.98] ${canConfirm ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-emerald-500/25' : 'bg-stone-200 text-stone-400 cursor-not-allowed shadow-none'}">
+            ${canConfirm
+              ? (selectedIds.length === 1
+                ? '✅ Bekräfta poäng'
+                : `✅ Bekräfta (${selectedIds.length} spelare • +${guesserPts}p var)`)
+              : 'Välj spelare ovan'}
+          </button>
+        </div>
+      `;
+    }
+
+    /* --- 7.95 ÅNGRA / ÄNDRA SENASTE RUNDAN --- */
+    function renderEditLastRound() {
+      if (!editDraft || state.history.length === 0) {
+        return renderTurn();
+      }
+      const last = state.history[state.history.length - 1];
+      const drawer = last.players[last.currentPlayerIndex];
+      const others = last.players.filter(p => p.id !== drawer.id);
+      const cardPts = (last.round && last.round.selectedPoints) ? last.round.selectedPoints : 3;
+      const wordText = (last.round && last.round.selectedWord) ? last.round.selectedWord : 'Senaste ordet';
+      const outcome = editDraft.outcome;
+      const selectedIds = editDraft.guesserIds || [];
+      const guesserPts = outcome === 'with_clue' ? 1 : 2;
+      const canSave = outcome === 'none' || selectedIds.length > 0;
+
+      return `
+        <div class="flex-1 flex flex-col gap-4 animate-pop">
+          <div class="flex items-center justify-between">
+            <button type="button" onclick="cancelEditLastRound()"
+              class="px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-700 font-bold text-xs hover:bg-stone-50 active:scale-95 transition">
+              ← Tillbaka
+            </button>
+            <span class="text-xs font-extrabold uppercase tracking-wider text-stone-400">Senaste rundan</span>
+          </div>
+
+          <!-- Info om rundan -->
+          <div class="bg-white rounded-3xl p-4 shadow-sm border border-stone-200/80 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-full text-white font-black text-sm flex items-center justify-center shrink-0" style="background-color: ${drawer.color}">
+                ${escapeHtml(getInitials(drawer.name))}
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-stone-400">Ritade</div>
+                <div class="font-extrabold text-base text-stone-900 truncate">${escapeHtml(drawer.name)}</div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs font-bold text-stone-400">Ord (${cardPts}p)</div>
+              <div class="font-extrabold text-sm text-stone-800">${escapeHtml(wordText)}</div>
+            </div>
+          </div>
+
+          <!-- Alternativ 1: Ändra vad som hände -->
+          <section class="bg-white rounded-3xl p-4 shadow-sm border border-stone-200/80 space-y-3">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-stone-500">Ändra resultat</h2>
+
+            <div class="space-y-2">
+              <button type="button" onclick="setEditOutcome('before_time')"
+                class="w-full p-3 rounded-2xl border-2 text-left flex items-center justify-between transition active:scale-[0.98] ${outcome === 'before_time' ? 'bg-emerald-50 border-emerald-500 text-emerald-900' : 'bg-stone-50 border-stone-200/80 text-stone-700'}">
+                <span class="font-extrabold text-sm">⚡ Rätt innan tiden</span>
+                <span class="text-xs font-bold opacity-80">+2p / +${cardPts}p</span>
+              </button>
+
+              <button type="button" onclick="setEditOutcome('with_clue')"
+                class="w-full p-3 rounded-2xl border-2 text-left flex items-center justify-between transition active:scale-[0.98] ${outcome === 'with_clue' ? 'bg-amber-50 border-amber-500 text-amber-900' : 'bg-stone-50 border-stone-200/80 text-stone-700'}">
+                <span class="font-extrabold text-sm">🔤 Rätt med ledtråd</span>
+                <span class="text-xs font-bold opacity-80">+1p / +2p</span>
+              </button>
+
+              <button type="button" onclick="setEditOutcome('none')"
+                class="w-full p-3 rounded-2xl border-2 text-left flex items-center justify-between transition active:scale-[0.98] ${outcome === 'none' ? 'bg-rose-50 border-rose-400 text-rose-900' : 'bg-stone-50 border-stone-200/80 text-stone-700'}">
+                <span class="font-extrabold text-sm">❌ Ingen klarade det</span>
+                <span class="text-xs font-bold opacity-80">0p</span>
+              </button>
+            </div>
+
+            ${outcome !== 'none' ? `
+              <div class="pt-2 border-t border-stone-100 space-y-2">
+                <div class="text-xs font-extrabold text-stone-500">Vem gissade rätt? (välj en eller flera)</div>
+                ${others.map(p => {
+                  const isSel = selectedIds.includes(p.id);
+                  return `
+                    <button type="button" onclick="toggleEditGuesser('${p.id}')"
+                      class="w-full p-3 rounded-2xl border-2 flex items-center justify-between transition active:scale-[0.98] ${isSel ? 'bg-emerald-50 border-emerald-500' : 'bg-stone-50/70 border-stone-200/70'}">
+                      <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-full text-white font-black text-xs flex items-center justify-center" style="background-color: ${p.color}">
+                          ${escapeHtml(getInitials(p.name))}
+                        </div>
+                        <span class="font-extrabold text-sm text-stone-900">${escapeHtml(p.name)}</span>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-black ${isSel ? 'text-emerald-700' : 'text-stone-400'}">+${guesserPts}p</span>
+                        <span class="w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-black ${isSel ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-stone-300 text-transparent'}">✓</span>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+
+            <button type="button" onclick="saveEditedLastRound()" ${canSave ? '' : 'disabled'}
+              class="w-full py-3.5 rounded-2xl font-black text-sm shadow-md transition active:scale-[0.98] ${canSave ? 'bg-stone-900 text-white hover:bg-stone-800' : 'bg-stone-200 text-stone-400 cursor-not-allowed shadow-none'}">
+              💾 Spara ändring
+            </button>
+          </section>
+
+          <!-- Alternativ 2: Gör om hela omgången -->
+          <section class="bg-amber-50/70 rounded-3xl p-4 border border-amber-200 space-y-2">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-amber-800">Eller börja om rundan</div>
+            <p class="text-xs text-amber-900/80 font-medium">
+              Nollställer poängen från den här rundan och låter <strong>${escapeHtml(drawer.name)}</strong> dra ett helt nytt ord.
+            </p>
+            <button type="button" onclick="undoLastRound()"
+              class="w-full py-3 rounded-2xl bg-white border-2 border-amber-300 text-amber-900 font-extrabold text-sm hover:bg-amber-100 active:scale-[0.98] transition">
+              🔄 Gör om omgången (nytt ord)
+            </button>
+          </section>
         </div>
       `;
     }
@@ -2309,6 +2569,8 @@
       render();
       if (state.screen === 'drawing' && state.activeRound && state.activeRound.endTime) {
         runDrawingTimerLoop();
+      } else if (state.screen === 'prep' && state.activeRound && state.activeRound.endTime) {
+        runPrepTimerLoop();
       }
     });
   </script>
