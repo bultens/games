@@ -543,6 +543,7 @@
     let activePointerId = null;
     let canvasResizeObserver = null;
     let drawTool = 'pen'; // 'pen' | 'eraser'
+    let lastCanvasAspectRatio = 0.85;
 
     function saveState() {
       try {
@@ -952,8 +953,12 @@
     function initCluePreviewCanvas() {
       const canvas = document.getElementById('clue-sketch-preview');
       if (!canvas) return;
-      resizeCanvasToContainer(canvas);
-      redrawCanvas(canvas, canvasStrokes);
+      const drawPreview = () => {
+        resizeCanvasToContainer(canvas);
+        redrawCanvas(canvas, canvasStrokes, lastCanvasAspectRatio);
+      };
+      drawPreview();
+      requestAnimationFrame(drawPreview);
     }
 
     function resizeCanvasToContainer(canvas) {
@@ -962,6 +967,9 @@
       const w = container.clientWidth;
       const h = container.clientHeight;
       if (w <= 0 || h <= 0) return;
+      if (canvas.id === 'sketch-canvas') {
+        lastCanvasAspectRatio = w / h;
+      }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetW = Math.round(w * dpr);
       const targetH = Math.round(h * dpr);
@@ -971,7 +979,7 @@
       }
     }
 
-    function redrawCanvas(canvas, strokes) {
+    function redrawCanvas(canvas, strokes, sourceAspectRatio = null) {
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
@@ -983,6 +991,27 @@
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
 
+      // Behåll originalets bildproportion (contain) så bilden aldrig trycks ihop
+      let drawW = w;
+      let drawH = h;
+      let offsetX = 0;
+      let offsetY = 0;
+      let strokeScale = 1;
+
+      if (sourceAspectRatio && w > 0 && h > 0) {
+        const containerRatio = w / h;
+        if (containerRatio > sourceAspectRatio) {
+          drawH = h;
+          drawW = h * sourceAspectRatio;
+          offsetX = (w - drawW) / 2;
+        } else {
+          drawW = w;
+          drawH = w / sourceAspectRatio;
+          offsetY = (h - drawH) / 2;
+        }
+        strokeScale = Math.max(0.55, Math.min(1, drawH / (360 * dpr)));
+      }
+
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
@@ -990,16 +1019,16 @@
         if (!stroke.points || stroke.points.length === 0) return;
         ctx.beginPath();
         ctx.strokeStyle = stroke.tool === 'eraser' ? '#FFFFFF' : '#1C1917';
-        ctx.lineWidth = (stroke.tool === 'eraser' ? 24 : 4.5) * dpr;
+        ctx.lineWidth = (stroke.tool === 'eraser' ? 24 : 4.5) * dpr * strokeScale;
 
         const first = stroke.points[0];
-        ctx.moveTo(first.x * w, first.y * h);
+        ctx.moveTo(offsetX + first.x * drawW, offsetY + first.y * drawH);
 
         if (stroke.points.length === 1) {
-          ctx.lineTo(first.x * w + 0.5, first.y * h + 0.5);
+          ctx.lineTo(offsetX + first.x * drawW + 0.5, offsetY + first.y * drawH + 0.5);
         } else {
           for (let i = 1; i < stroke.points.length; i++) {
-            ctx.lineTo(stroke.points[i].x * w, stroke.points[i].y * h);
+            ctx.lineTo(offsetX + stroke.points[i].x * drawW, offsetY + stroke.points[i].y * drawH);
           }
         }
         ctx.stroke();
@@ -2135,27 +2164,40 @@
           <h2 class="text-2xl font-black text-stone-900">Ge första bokstaven!</h2>
 
           ${showSketch ? `
-            <div class="relative w-full h-44 bg-white rounded-2xl border-2 border-stone-200 overflow-hidden shadow-inner">
-              <canvas id="clue-sketch-preview" class="absolute inset-0 block w-full h-full"></canvas>
+            <div class="w-full flex items-center gap-3">
+              <div class="relative flex-1 h-56 bg-white rounded-2xl border-2 border-stone-200 overflow-hidden shadow-inner">
+                <canvas id="clue-sketch-preview" class="absolute inset-0 block w-full h-full"></canvas>
+              </div>
+              <div class="flex flex-col items-center gap-1.5 shrink-0">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-stone-400">Bokstav</span>
+                <div class="w-20 h-20 rounded-3xl bg-amber-100 border-4 border-amber-400 flex items-center justify-center shadow-md">
+                  <span class="text-4xl font-black text-amber-900">${escapeHtml(firstLetter)}</span>
+                </div>
+              </div>
             </div>
-          ` : ''}
+          ` : `
+            <div class="w-24 h-24 rounded-3xl bg-amber-100 border-4 border-amber-400 flex items-center justify-center shadow-md">
+              <span class="text-5xl font-black text-amber-900">${escapeHtml(firstLetter)}</span>
+            </div>
+          `}
 
-          <div class="w-24 h-24 rounded-3xl bg-amber-100 border-4 border-amber-400 flex items-center justify-center shadow-md">
-            <span class="text-5xl font-black text-amber-900">${escapeHtml(firstLetter)}</span>
-          </div>
-
-          <p class="text-xs text-stone-500 font-medium max-w-[300px]">
-            Gissar någon rätt nu får gissaren <strong>1 poäng</strong> och ritaren <strong>2 poäng</strong>.
+          <p class="text-xs text-stone-500 font-medium max-w-[320px]">
+            Gissar någon rätt med ledtråd får gissaren <strong>1p</strong> och ritaren <strong>2p</strong>.
           </p>
 
-          <div class="w-full space-y-2.5 pt-2">
+          <div class="w-full space-y-2.5 pt-1">
             <button type="button" onclick="guessedWithClue()"
-              class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base shadow-lg shadow-emerald-600/20 active:scale-[0.98] transition">
-              🎉 Någon gissade rätt! (1p / 2p)
+              class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base shadow-lg shadow-emerald-600/20 active:scale-[0.98] transition">
+              🎉 Rätt med ledtråd! (1p / 2p)
+            </button>
+
+            <button type="button" onclick="guessedBeforeTimeUp()"
+              class="w-full py-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-900 font-extrabold text-sm hover:bg-amber-100 active:scale-[0.98] transition">
+              ⚡ Hann precis innan tiden! (2p / ${round.selectedPoints}p)
             </button>
 
             <button type="button" onclick="nobodyGuessed()"
-              class="w-full py-3.5 rounded-2xl bg-white border border-stone-200 text-stone-700 font-extrabold text-sm hover:bg-stone-50 active:scale-95 transition">
+              class="w-full py-3 rounded-2xl bg-white border border-stone-200 text-stone-700 font-extrabold text-sm hover:bg-stone-50 active:scale-95 transition">
               ❌ Ingen klarade det (0p)
             </button>
           </div>
