@@ -1,363 +1,630 @@
 <!DOCTYPE html>
 <html lang="sv">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Spelarkad | Bultens.net</title>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spelarkad TV | Bultens.net</title>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!--
+    TV-ANPASSAD VERSION (tv.html)
+    - Inga externa ramverk (inget Tailwind CDN eller tunga typsnitt) som kan krascha äldre TV-webbläsare.
+    - Klassisk CSS (display: table / block) och enkel ES5-JavaScript för maximal kompatibilitet.
+    - Stora kort, hög kontrast och stöd för fjärrkontroll (Piltangenter, OK/Enter samt sifferknapp 1, 2, 3).
+  -->
+  <style type="text/css">
+    /* Grundåterställning */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-  <!-- Google Fonts: Inter + Press Start 2P -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet" />
-
-  <style>
-    body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: #090b12;
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background-color: #0b0e17;
       color: #f4f4f5;
+      font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
     }
 
-    .font-arcade {
-      font-family: 'Press Start 2P', cursive;
+    /* Huvudbehållare med säkerhetsmarginal för äldre TV:s overscan */
+    .tv-wrapper {
+      width: 94%;
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 28px 0 36px 0;
     }
 
-    /* Subtilt retro-rutnät + mjuk neonbelysning i bakgrunden */
-    .arcade-bg {
-      background-color: #090b12;
-      background-image:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(217, 70, 239, 0.18), transparent 65%),
-        radial-gradient(ellipse 60% 40% at 90% 100%, rgba(6, 182, 212, 0.14), transparent 60%),
-        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-      background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+    /* Topprad / Header */
+    .tv-header {
+      display: table;
+      width: 100%;
+      margin-bottom: 28px;
+      padding-bottom: 18px;
+      border-bottom: 2px solid #22293e;
     }
 
-    /* Neon-glöd på rubriken */
-    .neon-title {
-      text-shadow:
-        0 0 10px rgba(232, 121, 249, 0.65),
-        0 0 28px rgba(217, 70, 239, 0.35),
-        0 0 48px rgba(34, 211, 238, 0.25);
+    .tv-header-left,
+    .tv-header-right {
+      display: table-cell;
+      vertical-align: middle;
     }
 
-    /* Spelkortens hover-effekt */
+    .tv-header-right {
+      text-align: right;
+    }
+
+    .brand-badge {
+      display: inline-block;
+      width: 44px;
+      height: 44px;
+      line-height: 44px;
+      text-align: center;
+      border-radius: 12px;
+      background-color: #d946ef;
+      color: #090b12;
+      font-weight: 900;
+      font-size: 24px;
+      vertical-align: middle;
+      margin-right: 12px;
+    }
+
+    .brand-title {
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    .brand-title h1 {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #ffffff;
+      line-height: 1.1;
+    }
+
+    .brand-title .accent {
+      color: #22d3ee;
+    }
+
+    .brand-subtitle {
+      font-size: 15px;
+      color: #a1a1aa;
+      margin-top: 4px;
+    }
+
+    /* Knappar i headern */
+    .nav-btn {
+      display: inline-block;
+      padding: 12px 20px;
+      margin-left: 10px;
+      border-radius: 12px;
+      background-color: #161b2c;
+      border: 2px solid #2d3652;
+      color: #f4f4f5;
+      text-decoration: none;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .nav-btn:hover,
+    .nav-btn:focus,
+    .nav-btn.tv-focused {
+      background-color: #22d3ee;
+      border-color: #ffffff;
+      color: #090b12;
+    }
+
+    /* Fjärrkontroll-tips */
+    .remote-hint {
+      background-color: #131827;
+      border: 1px solid #252e47;
+      border-radius: 14px;
+      padding: 14px 20px;
+      margin-bottom: 26px;
+      font-size: 17px;
+      color: #cbd5e1;
+      text-align: center;
+    }
+
+    .key-pill {
+      display: inline-block;
+      padding: 2px 10px;
+      margin: 0 4px;
+      border-radius: 6px;
+      background-color: #232c45;
+      border: 1px solid #475569;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    /* Spelrutnät: använder table-layout för 100 % stöd på gamla TV-apparater */
+    .games-grid {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-spacing: 20px 0;
+      margin-left: -20px;
+      margin-right: -20px;
+      width: calc(100% + 40px);
+    }
+
+    .game-col {
+      display: table-cell;
+      vertical-align: top;
+      width: 33.333%;
+    }
+
+    /* Spelkort */
     .game-card {
-      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
+      display: block;
+      position: relative;
+      text-decoration: none;
+      color: #f4f4f5;
+      background-color: #141928;
+      border: 3px solid #2a334d;
+      border-radius: 22px;
+      padding: 26px;
+      min-height: 450px;
+      outline: none;
     }
-    .game-card:hover {
-      transform: translateY(-4px);
+
+    /* Färgteman för respektive spel */
+    .card-rose {
+      border-color: #881337;
+      background-color: #1a1220;
+    }
+
+    .card-sky {
+      border-color: #0c4a6e;
+      background-color: #101929;
+    }
+
+    .card-amber {
+      border-color: #78350f;
+      background-color: #1c1814;
+    }
+
+    /* Mycket tydlig markering för fjärrkontroll / fokus */
+    .game-card:hover,
+    .game-card:focus,
+    .game-card.tv-focused {
+      border-color: #ffffff;
+      background-color: #1e263d;
+      box-shadow: 0 0 0 4px #22d3ee;
+    }
+
+    .card-rose:focus,
+    .card-rose.tv-focused {
+      background-color: #2b162a;
+      box-shadow: 0 0 0 4px #fb7185;
+    }
+
+    .card-sky:focus,
+    .card-sky.tv-focused {
+      background-color: #142842;
+      box-shadow: 0 0 0 4px #38bdf8;
+    }
+
+    .card-amber:focus,
+    .card-amber.tv-focused {
+      background-color: #2c2214;
+      box-shadow: 0 0 0 4px #fbbf24;
+    }
+
+    /* "NYTT!"-märke */
+    .badge-new {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      background-color: #fb7185;
+      color: #090b12;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .badge-sky {
+      background-color: #38bdf8;
+    }
+
+    /* Ikonruta */
+    .game-icon {
+      width: 68px;
+      height: 68px;
+      line-height: 68px;
+      text-align: center;
+      border-radius: 18px;
+      font-size: 36px;
+      margin-bottom: 18px;
+    }
+
+    .icon-rose { background-color: #e11d48; }
+    .icon-sky { background-color: #0284c7; }
+    .icon-amber { background-color: #d97706; }
+
+    /* Kategori */
+    .game-category {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .cat-rose {
+      background-color: #3b1224;
+      color: #fda4af;
+      border: 1px solid #9f1239;
+    }
+
+    .cat-sky {
+      background-color: #0c2a42;
+      color: #7dd3fc;
+      border: 1px solid #0369a1;
+    }
+
+    .cat-amber {
+      background-color: #38210a;
+      color: #fcd34d;
+      border: 1px solid #b45309;
+    }
+
+    /* Speltitel & text */
+    .game-title {
+      font-size: 30px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 12px;
+      line-height: 1.15;
+    }
+
+    .game-desc {
+      font-size: 17px;
+      line-height: 1.45;
+      color: #d4d4d8;
+      margin-bottom: 18px;
+    }
+
+    /* Tips-ruta */
+    .tip-box {
+      padding: 13px 15px;
+      border-radius: 14px;
+      font-size: 15px;
+      line-height: 1.4;
+      margin-bottom: 24px;
+    }
+
+    .tip-rose {
+      background-color: #2a0f1d;
+      border: 1px solid #881337;
+      color: #fecdd3;
+    }
+
+    .tip-sky {
+      background-color: #0a2238;
+      border: 1px solid #075985;
+      color: #bae6fd;
+    }
+
+    .tip-amber {
+      background-color: #2b1a09;
+      border: 1px solid #92400e;
+      color: #fde68a;
+    }
+
+    /* Startknapp längst ner på kortet */
+    .card-cta {
+      display: block;
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 14px;
+      font-size: 18px;
+      font-weight: 800;
+      text-align: center;
+      margin-top: 10px;
+    }
+
+    .cta-rose {
+      background-color: #e11d48;
+      color: #ffffff;
+    }
+
+    .cta-sky {
+      background-color: #0284c7;
+      color: #ffffff;
+    }
+
+    .cta-amber {
+      background-color: #d97706;
+      color: #090b12;
+    }
+
+    .game-card:focus .card-cta,
+    .game-card.tv-focused .card-cta {
+      background-color: #ffffff;
+      color: #090b12;
+    }
+
+    /* Sidfot */
+    .tv-footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid #1e2436;
+      text-align: center;
+      font-size: 14px;
+      color: #71717a;
+    }
+
+    /* Anpassning för smalare skärmar (t.ex. 720p eller surfplatta/mobil) */
+    @media screen and (max-width: 1024px) {
+      .games-grid {
+        display: block;
+        width: 100%;
+        margin: 0;
+        border-spacing: 0;
+      }
+
+      .game-col {
+        display: block;
+        width: 100%;
+        margin-bottom: 20px;
+      }
+
+      .game-card {
+        min-height: auto;
+      }
+
+      .tv-header,
+      .tv-header-left,
+      .tv-header-right {
+        display: block;
+        width: 100%;
+        text-align: left;
+      }
+
+      .tv-header-right {
+        margin-top: 14px;
+      }
+
+      .nav-btn {
+        margin-left: 0;
+        margin-right: 10px;
+      }
     }
   </style>
 </head>
-<body class="arcade-bg min-h-screen flex flex-col selection:bg-fuchsia-500/30 selection:text-fuchsia-200">
+<body>
 
-  <!-- Header -->
-  <header class="sticky top-0 z-40 bg-[#090b12]/80 backdrop-blur-md border-b border-white/10">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-      <!-- Logotyp -->
-      <a href="https://bultens.net" class="flex items-center gap-2.5 group">
-        <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-fuchsia-500 to-cyan-400 flex items-center justify-center text-slate-950 font-black text-base shadow-lg shadow-fuchsia-500/20 group-hover:scale-105 transition">
-          B
-        </span>
-        <span class="font-extrabold tracking-wider text-base sm:text-lg text-white">
-          BULTENS<span class="text-cyan-400">.NET</span>
-        </span>
-      </a>
+  <div class="tv-wrapper">
 
-      <!-- Navigering + Språkväxlare -->
-      <nav class="flex flex-wrap items-center gap-3 sm:gap-6 text-sm font-medium">
-        <a href="https://bultens.github.io/CV/" class="text-zinc-300 hover:text-cyan-400 transition" data-sv="CV" data-en="CV">CV</a>
-        <a href="index.html" class="text-white font-semibold border-b-2 border-cyan-400 pb-0.5" data-sv="Sidor" data-en="Pages">Sidor</a>
-        <a href="https://bultens.github.io/links/" class="text-zinc-300 hover:text-cyan-400 transition" data-sv="Länkar" data-en="Links">Länkar</a>
-        <a href="#contact" class="text-zinc-300 hover:text-cyan-400 transition" data-sv="Kontakt" data-en="Contact">Kontakt</a>
+    <!-- Header -->
+    <header class="tv-header">
+      <div class="tv-header-left">
+        <span class="brand-badge">B</span>
+        <div class="brand-title">
+          <h1>BULTENS<span class="accent">.NET</span> — <span data-sv="TV-ARKAD" data-en="TV ARCADE">TV-ARKAD</span></h1>
+          <div class="brand-subtitle" data-sv="Förenklad och snabb vy för Smart-TV och fjärrkontroll" data-en="Simplified fast view for Smart TVs and remote controls">
+            Förenklad och snabb vy för Smart-TV och fjärrkontroll
+          </div>
+        </div>
+      </div>
 
+      <div class="tv-header-right">
         <button
-          id="lang-switch"
+          id="lang-btn"
           type="button"
+          class="nav-btn tv-nav-item"
+          tabindex="0"
           onclick="toggleLang()"
-          aria-label="Byt språk"
-          class="ml-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-cyan-400/20 border border-white/15 hover:border-cyan-400/60 text-xs font-bold tracking-wider text-zinc-100 transition active:scale-95"
         >
           EN
         </button>
-      </nav>
-    </div>
-  </header>
+        <a
+          href="index.html"
+          class="nav-btn tv-nav-item"
+          tabindex="0"
+          data-sv="Standardvy"
+          data-en="Standard View"
+        >
+          Standardvy
+        </a>
+      </div>
+    </header>
 
-  <!-- Huvudinnehåll -->
-  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-12 sm:py-16">
-    <!-- Hero -->
-    <section class="text-center max-w-2xl mx-auto mb-12 sm:mb-16 space-y-4">
-      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-semibold text-cyan-300 tracking-wide">
-        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span data-sv="Spela direkt i webbläsaren • Ingen nedladdning" data-en="Play right in your browser • No download">
-          Spela direkt i webbläsaren • Ingen nedladdning
-        </span>
+    <!-- Snabbguide för fjärrkontroll -->
+    <div class="remote-hint">
+      <span data-sv="Styr med fjärrkontrollen:" data-en="Use your remote:">Styr med fjärrkontrollen:</span>
+      <span class="key-pill">◀ ▶</span>
+      <span data-sv="Välj spel" data-en="Select game">Välj spel</span>
+      &nbsp;•&nbsp;
+      <span class="key-pill">OK</span>
+      <span data-sv="Starta" data-en="Launch">Starta</span>
+      &nbsp;•&nbsp;
+      <span class="key-pill">1</span><span class="key-pill">2</span><span class="key-pill">3</span>
+      <span data-sv="Snabbval" data-en="Quick launch">Snabbval</span>
+    </div>
+
+    <!-- Spelkort (3 kolumner sida vid sida) -->
+    <main class="games-grid" role="main">
+
+      <!-- Spel 1: ETT KVAR! -->
+      <div class="game-col">
+        <a id="game-1" href="ettkvar.html" class="game-card card-rose tv-nav-item" tabindex="0">
+          <span class="badge-new" data-sv="NYTT!" data-en="NEW!">NYTT!</span>
+
+          <div class="game-icon icon-rose">🃏</div>
+
+          <div class="game-category cat-rose" data-sv="KORTSPEL • TV + MOBIL" data-en="CARD GAME • TV + MOBILE">
+            KORTSPEL • TV + MOBIL
+          </div>
+
+          <h2 class="game-title">ETT KVAR!</h2>
+
+          <p class="game-desc"
+             data-sv="Ett fartfyllt kortspel i UNO-stil för 2–6 spelare där TV:n är ert gemensamma spelbord och mobilen är din egen korthand. Spela enstaka partier eller turneringar med kombos och specialkort."
+             data-en="A fast-paced UNO-style card game for 2–6 players where the TV is your shared table and your phone is your hand. Play single matches or tournaments with combos and special cards.">
+            Ett fartfyllt kortspel i UNO-stil för 2–6 spelare där TV:n är ert gemensamma spelbord och mobilen är din egen korthand. Spela enstaka partier eller turneringar med kombos och specialkort.
+          </p>
+
+          <div class="tip-box tip-rose">
+            📺 <span
+              data-sv="Tips: Öppna spelet på TV:n först och anslut mobilerna genom att skanna QR-koden. Vrid mobilen liggande när spelet startar!"
+              data-en="Tip: Open on TV first and connect phones by scanning the QR code. Rotate your phone to landscape when the game starts!">
+              Tips: Öppna spelet på TV:n först och anslut mobilerna genom att skanna QR-koden. Vrid mobilen liggande när spelet startar!
+            </span>
+          </div>
+
+          <span class="card-cta cta-rose" data-sv="[1] Starta på TV →" data-en="[1] Launch on TV →">
+            [1] Starta på TV →
+          </span>
+        </a>
       </div>
 
-      <h1
-        class="font-arcade neon-title text-2xl sm:text-4xl md:text-5xl text-fuchsia-400 tracking-wide leading-snug pt-1"
-        data-sv="SPELARKAD"
-        data-en="GAME ARCADE"
-      >
-        SPELARKAD
-      </h1>
+      <!-- Spel 2: Svea Rike -->
+      <div class="game-col">
+        <a id="game-2" href="svearike.html" class="game-card card-sky tv-nav-item" tabindex="0">
+          <span class="badge-new badge-sky" data-sv="TV-FAVORIT" data-en="TV FAVORITE">TV-FAVORIT</span>
 
-      <p
-        class="text-zinc-400 text-sm sm:text-base leading-relaxed"
-        data-sv="Kör igång direkt i webbläsaren – perfekt runt bordet eller framför TV:n med vänner och familj."
-        data-en="Jump right in via your browser – perfect around the table or in front of the TV with friends and family."
-      >
-        Kör igång direkt i webbläsaren – perfekt runt bordet eller framför TV:n med vänner och familj.
-      </p>
-    </section>
+          <div class="game-icon icon-sky">🏰</div>
 
-    <!-- Spelkort (responsivt rutnät: 1 kolumn mobil, 2 surfplatta, 3 desktop) -->
-    <section aria-label="Spelmeny" class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-
-      <!-- ETT KVAR! -->
-      <a
-        href="ettkvar.html"
-        class="game-card group relative flex flex-col justify-between p-6 rounded-3xl bg-gradient-to-br from-rose-500/15 via-white/[0.04] to-fuchsia-500/10 border border-rose-400/40 hover:border-rose-300 hover:shadow-xl hover:shadow-rose-500/15"
-      >
-        <span
-          class="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-gradient-to-r from-rose-400 to-fuchsia-400 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-sm"
-          data-sv="NYTT!"
-          data-en="NEW!"
-        >
-          NYTT!
-        </span>
-
-        <div>
-          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-500 to-fuchsia-500 flex items-center justify-center text-2xl shadow-lg shadow-rose-500/20 mb-5 group-hover:scale-105 transition">
-            🃏
+          <div class="game-category cat-sky" data-sv="BRÄDSPEL • TV + MOBIL" data-en="BOARD GAME • TV + MOBILE">
+            BRÄDSPEL • TV + MOBIL
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 mb-2">
-            <span
-              class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg bg-rose-400/15 text-rose-300 border border-rose-400/25"
-              data-sv="KORTSPEL • TV + MOBIL"
-              data-en="CARD GAME • TV + MOBILE"
-            >
-              KORTSPEL • TV + MOBIL
-            </span>
-          </div>
+          <h2 class="game-title">Svea Rike</h2>
 
-          <h2 class="text-xl font-extrabold text-white group-hover:text-rose-300 transition mb-2">
-            ETT KVAR!
-          </h2>
-
-          <p
-            class="text-sm text-zinc-400 leading-relaxed mb-4"
-            data-sv="Ett fartfyllt kortspel i UNO-stil för 2–6 spelare där TV:n är ert gemensamma spelbord och mobilen är din egen korthand. Spela enstaka partier eller turneringar med kombos, specialkort och varning när någon bara har ett kort kvar."
-            data-en="A fast-paced UNO-style card game for 2–6 players where the TV is your shared table and your phone is your own hand of cards. Play single matches or tournaments with combos, special cards, and alerts when someone has only one card left."
-          >
-            Ett fartfyllt kortspel i UNO-stil för 2–6 spelare där TV:n är ert gemensamma spelbord och mobilen är din egen korthand. Spela enstaka partier eller turneringar med kombos, specialkort och varning när någon bara har ett kort kvar.
+          <p class="game-desc"
+             data-sv="Ett brickläggningsspel i Carcassonne-stil där TV:n är er gemensamma spelplan och varje spelare styr sina drag från sin egen mobil."
+             data-en="A Carcassonne-inspired tile-laying game where the TV acts as your shared board and every player controls their moves from their own phone.">
+            Ett brickläggningsspel i Carcassonne-stil där TV:n är er gemensamma spelplan och varje spelare styr sina drag från sin egen mobil.
           </p>
 
-          <!-- Tips-ruta: Öppna på TV först och vrid mobilen liggande -->
-          <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-rose-950/50 border border-rose-400/25 text-xs text-rose-200 leading-snug">
-            <span class="text-base leading-none shrink-0 mt-0.5">📺</span>
-            <span
-              data-sv="Tips: Öppna spelet på TV:n först och anslut mobilerna genom att skanna QR-koden på skärmen. Vrid mobilen liggande när spelet startar!"
-              data-en="Tip: Open the game on your TV first and connect your phones by scanning the QR code on screen. Rotate your phone to landscape when the game starts!"
-            >
-              Tips: Öppna spelet på TV:n först och anslut mobilerna genom att skanna QR-koden på skärmen. Vrid mobilen liggande när spelet startar!
-            </span>
-          </div>
-        </div>
-
-        <div class="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-sm font-bold text-rose-300">
-          <span data-sv="Starta på TV / Spela" data-en="Launch on TV / Play">Starta på TV / Spela</span>
-          <span class="group-hover:translate-x-1.5 transition-transform">→</span>
-        </div>
-      </a>
-
-      <!-- Svea Rike -->
-      <a
-        href="svearike.html"
-        class="game-card group relative flex flex-col justify-between p-6 rounded-3xl bg-gradient-to-br from-sky-500/15 via-white/[0.04] to-indigo-500/10 border border-sky-400/40 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-500/15"
-      >
-        <span
-          class="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-sm"
-          data-sv="Nytt!"
-          data-en="New!"
-        >
-          Nytt!
-        </span>
-
-        <div>
-          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-2xl shadow-lg shadow-sky-500/20 mb-5 group-hover:scale-105 transition">
-            🏰
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2 mb-2">
-            <span
-              class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg bg-sky-400/15 text-sky-300 border border-sky-400/25"
-              data-sv="Brädspel • TV + Mobil"
-              data-en="Board Game • TV + Mobile"
-            >
-              Brädspel • TV + Mobil
-            </span>
-          </div>
-
-          <h2 class="text-xl font-extrabold text-white group-hover:text-sky-300 transition mb-2">
-            Svea Rike
-          </h2>
-
-          <p
-            class="text-sm text-zinc-400 leading-relaxed mb-4"
-            data-sv="Ett brickläggningsspel i Carcassonne-stil där TV:n är er gemensamma spelplan och varje spelare styr från sin egen mobil."
-            data-en="A Carcassonne-inspired tile-laying game where the TV acts as your shared board and every player controls their moves from their own phone."
-          >
-            Ett brickläggningsspel i Carcassonne-stil där TV:n är er gemensamma spelplan och varje spelare styr från sin egen mobil.
-          </p>
-
-          <!-- Tips-ruta: Öppna på TV först -->
-          <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-sky-950/50 border border-sky-400/25 text-xs text-sky-200 leading-snug">
-            <span class="text-base leading-none shrink-0 mt-0.5">📺</span>
-            <span
+          <div class="tip-box tip-sky">
+            📺 <span
               data-sv="Tips: Öppna spelet på TV:n först och anslut sedan mobilerna genom att skanna QR-koden på skärmen."
-              data-en="Tip: Open the game on your TV first, then connect your phones by scanning the QR code on screen."
-            >
+              data-en="Tip: Open the game on your TV first, then connect your phones by scanning the QR code on screen.">
               Tips: Öppna spelet på TV:n först och anslut sedan mobilerna genom att skanna QR-koden på skärmen.
             </span>
           </div>
-        </div>
 
-        <div class="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-sm font-bold text-sky-300">
-          <span data-sv="Starta på TV / Spela" data-en="Launch on TV / Play">Starta på TV / Spela</span>
-          <span class="group-hover:translate-x-1.5 transition-transform">→</span>
-        </div>
-      </a>
-
-      <!-- Snabbskiss -->
-      <a
-        href="snabbskiss.html"
-        class="game-card group relative flex flex-col justify-between p-6 rounded-3xl bg-gradient-to-br from-amber-500/15 via-white/[0.04] to-orange-500/10 border border-amber-400/40 hover:border-amber-300 hover:shadow-xl hover:shadow-amber-500/15"
-      >
-        <div>
-          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-2xl shadow-lg shadow-amber-500/20 mb-5 group-hover:scale-105 transition">
-            ✏️
-          </div>
-
-          <div class="flex items-center gap-2 mb-2">
-            <span
-              class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/25"
-              data-sv="Sällskapsspel • Mobil"
-              data-en="Party Game • Mobile"
-            >
-              Sällskapsspel • Mobil
-            </span>
-          </div>
-
-          <h2 class="text-xl font-extrabold text-white group-hover:text-amber-300 transition mb-2">
-            Snabbskiss
-          </h2>
-
-          <p
-            class="text-sm text-zinc-400 leading-relaxed"
-            data-sv="Rita och gissa runt bordet! Med spelplan, 10 kategorier, timer med ljud och poängräkning direkt i mobilen."
-            data-en="Draw and guess around the table! Features a game board, 10 categories, audio timer and score tracking on mobile."
-          >
-            Rita och gissa runt bordet! Med spelplan, 10 kategorier, timer med ljud och poängräkning direkt i mobilen.
-          </p>
-        </div>
-
-        <div class="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-sm font-bold text-amber-300">
-          <span data-sv="Spela nu" data-en="Play now">Spela nu</span>
-          <span class="group-hover:translate-x-1.5 transition-transform">→</span>
-        </div>
-      </a>
-
-    </section>
-  </main>
-
-  <!-- Footer -->
-  <footer id="contact" class="border-t border-white/10 bg-[#07090f]/90 mt-12">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-col items-center text-center gap-5">
-      <p class="text-sm text-zinc-300">
-        <span data-sv="Kontakta mig på:" data-en="Contact me at:">Kontakta mig på:</span>
-        <a href="mailto:mats@bultens.net" class="ml-1 font-semibold text-cyan-400 hover:text-cyan-300 underline underline-offset-4 transition">
-          mats@bultens.net
-        </a>
-      </p>
-
-      <!-- Sociala länkar med skarpa SVG-ikoner -->
-      <div class="flex items-center gap-3">
-        <a
-          href="https://www.linkedin.com/in/matsjohnsson1972/"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="LinkedIn"
-          class="w-11 h-11 rounded-2xl bg-white/5 hover:bg-cyan-500/20 border border-white/10 hover:border-cyan-400/50 flex items-center justify-center text-zinc-300 hover:text-cyan-300 transition active:scale-95"
-        >
-          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
-          </svg>
-        </a>
-
-        <a
-          href="https://www.deviantart.com/macsaidesign"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="DeviantArt"
-          class="w-11 h-11 rounded-2xl bg-white/5 hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-400/50 flex items-center justify-center text-zinc-300 hover:text-emerald-300 transition active:scale-95"
-        >
-          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M19.207 4.794l.23-.43V0H15.07l-.436.44-2.058 3.925-.646.436H4.58v5.993h4.04l.36.436-4.175 7.98-.24.43V24H8.93l.436-.44 2.07-3.925.644-.436h7.35v-5.993h-4.05l-.36-.438 4.186-7.977z" />
-          </svg>
-        </a>
-
-        <a
-          href="https://www.facebook.com/macsswe"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Facebook"
-          class="w-11 h-11 rounded-2xl bg-white/5 hover:bg-blue-500/20 border border-white/10 hover:border-blue-400/50 flex items-center justify-center text-zinc-300 hover:text-blue-300 transition active:scale-95"
-        >
-          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z" />
-          </svg>
+          <span class="card-cta cta-sky" data-sv="[2] Starta på TV →" data-en="[2] Launch on TV →">
+            [2] Starta på TV →
+          </span>
         </a>
       </div>
 
-      <p class="text-xs text-zinc-500">&copy; 2026 Mats Jonsson • Bultens.net</p>
-    </div>
-  </footer>
+      <!-- Spel 3: Snabbskiss -->
+      <div class="game-col">
+        <a id="game-3" href="snabbskiss.html" class="game-card card-amber tv-nav-item" tabindex="0">
+          <div class="game-icon icon-amber">✏️</div>
 
-  <!-- Språkväxling (SV / EN) -->
-  <script>
-    let currentLang = 'sv';
+          <div class="game-category cat-amber" data-sv="SÄLLSKAPSSPEL • MOBIL" data-en="PARTY GAME • MOBILE">
+            SÄLLSKAPSSPEL • MOBIL
+          </div>
+
+          <h2 class="game-title">Snabbskiss</h2>
+
+          <p class="game-desc"
+             data-sv="Rita och gissa runt bordet! Med spelplan, 10 kategorier, timer med ljud och poängräkning."
+             data-en="Draw and guess around the table! Features a game board, 10 categories, audio timer and score tracking.">
+            Rita och gissa runt bordet! Med spelplan, 10 kategorier, timer med ljud och poängräkning.
+          </p>
+
+          <div class="tip-box tip-amber">
+            📱 <span
+              data-sv="Tips: Det här spelet är gjort för att spelas direkt i mobilen runt bordet, men går även att visa på TV."
+              data-en="Tip: This game is designed for mobile play around the table, but can also be opened on TV.">
+              Tips: Det här spelet är gjort för att spelas direkt i mobilen runt bordet, men går även att visa på TV.
+            </span>
+          </div>
+
+          <span class="card-cta cta-amber" data-sv="[3] Öppna spel →" data-en="[3] Open Game →">
+            [3] Öppna spel →
+          </span>
+        </a>
+      </div>
+
+    </main>
+
+    <!-- Enkel sidfot -->
+    <footer class="tv-footer">
+      &copy; 2026 Mats Jonsson • Bultens.net • <span data-sv="Kontakt: mats@bultens.net" data-en="Contact: mats@bultens.net">Kontakt: mats@bultens.net</span>
+    </footer>
+
+  </div>
+
+  <!--
+    ES5-KOMPATIBELT SKRIPT (inga arrow functions, let/const eller moderna API:er)
+    Ger stöd för fjärrkontroll (piltangenter, OK/Enter, sifferknappar 1-3) och språkväxling.
+  -->
+  <script type="text/javascript">
+    var currentLang = 'sv';
+    var focusIndex = 0;
+    var gameCards = [];
+    var headerBtns = [];
+    var inHeader = false;
+    var headerIndex = 0;
 
     /**
-     * Uppdaterar sidans språk utifrån data-sv / data-en attribut.
-     * @param {'sv' | 'en'} lang
+     * Sätter visuell och faktisk fokus på valt element.
+     */
+    function updateFocus() {
+      try {
+        var allItems = document.querySelectorAll('.tv-nav-item');
+        var i;
+        for (i = 0; i < allItems.length; i++) {
+          allItems[i].className = allItems[i].className.replace(/\btv-focused\b/g, '').replace(/\s+/g, ' ');
+        }
+
+        var target = inHeader ? headerBtns[headerIndex] : gameCards[focusIndex];
+        if (target) {
+          target.className += ' tv-focused';
+          if (typeof target.focus === 'function') {
+            target.focus();
+          }
+        }
+      } catch (e) {
+        // Ignorera eventuella fokusfel i äldre webbläsare
+      }
+    }
+
+    /**
+     * Växlar språk mellan svenska och engelska.
      */
     function setLang(lang) {
       try {
         currentLang = lang;
         document.documentElement.setAttribute('lang', lang);
 
-        document.querySelectorAll('[data-sv]').forEach(el => {
-          const text = el.getAttribute(`data-${lang}`);
+        var elements = document.querySelectorAll('[data-sv]');
+        var i, text;
+        for (i = 0; i < elements.length; i++) {
+          text = elements[i].getAttribute('data-' + lang);
           if (text !== null) {
-            el.textContent = text;
+            elements[i].textContent = text;
           }
-        });
-
-        const btn = document.getElementById('lang-switch');
-        if (btn) {
-          btn.textContent = currentLang === 'sv' ? 'EN' : 'SV';
         }
 
-        document.title = currentLang === 'sv' ? 'Spelarkad | Bultens.net' : 'Game Arcade | Bultens.net';
-      } catch (error) {
-        console.error('Kunde inte växla språk:', error);
+        var btn = document.getElementById('lang-btn');
+        if (btn) {
+          btn.textContent = (currentLang === 'sv') ? 'EN' : 'SV';
+        }
+
+        document.title = (currentLang === 'sv') ? 'Spelarkad TV | Bultens.net' : 'Game Arcade TV | Bultens.net';
+      } catch (e) {
+        // Felskydd för äldre TV-motorer
       }
     }
 
@@ -365,9 +632,108 @@
       setLang(currentLang === 'sv' ? 'en' : 'sv');
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      setLang('sv');
-    });
+    /**
+     * Hanterar knapptryckningar från TV-fjärrkontroll och tangentbord.
+     */
+    function handleKeyDown(e) {
+      try {
+        var evt = e || window.event;
+        var key = evt.keyCode || evt.which;
+
+        // Sifferknapp 1, 2, 3 (både vanliga siffror 49-51 och numpad 97-99)
+        if (key === 49 || key === 97) {
+          window.location.href = 'ettkvar.html';
+          return;
+        }
+        if (key === 50 || key === 98) {
+          window.location.href = 'svearike.html';
+          return;
+        }
+        if (key === 51 || key === 99) {
+          window.location.href = 'snabbskiss.html';
+          return;
+        }
+
+        // Vänsterpil (37)
+        if (key === 37) {
+          if (evt.preventDefault) evt.preventDefault();
+          if (inHeader) {
+            headerIndex = (headerIndex > 0) ? headerIndex - 1 : headerBtns.length - 1;
+          } else {
+            focusIndex = (focusIndex > 0) ? focusIndex - 1 : gameCards.length - 1;
+          }
+          updateFocus();
+        }
+        // Högerpil (39)
+        else if (key === 39) {
+          if (evt.preventDefault) evt.preventDefault();
+          if (inHeader) {
+            headerIndex = (headerIndex < headerBtns.length - 1) ? headerIndex + 1 : 0;
+          } else {
+            focusIndex = (focusIndex < gameCards.length - 1) ? focusIndex + 1 : 0;
+          }
+          updateFocus();
+        }
+        // Uppåtpil (38) -> hoppa upp till header-knapparna
+        else if (key === 38) {
+          if (evt.preventDefault) evt.preventDefault();
+          if (!inHeader) {
+            inHeader = true;
+            updateFocus();
+          }
+        }
+        // Nedåtpil (40) -> hoppa ner till spelkorten
+        else if (key === 40) {
+          if (evt.preventDefault) evt.preventDefault();
+          if (inHeader) {
+            inHeader = false;
+            updateFocus();
+          }
+        }
+        // OK / Enter (13)
+        else if (key === 13) {
+          var activeEl = inHeader ? headerBtns[headerIndex] : gameCards[focusIndex];
+          if (activeEl) {
+            if (activeEl.id === 'lang-btn') {
+              if (evt.preventDefault) evt.preventDefault();
+              toggleLang();
+            } else if (activeEl.href) {
+              window.location.href = activeEl.href;
+            }
+          }
+        }
+      } catch (err) {
+        // Förhindra skriptkrasch
+      }
+    }
+
+    /**
+     * Initierar sidan när dokumentet laddats färdigt.
+     */
+    window.onload = function () {
+      try {
+        var card1 = document.getElementById('game-1');
+        var card2 = document.getElementById('game-2');
+        var card3 = document.getElementById('game-3');
+        gameCards = [card1, card2, card3];
+
+        var headerEl = document.querySelector('.tv-header-right');
+        if (headerEl) {
+          headerBtns = headerEl.querySelectorAll('.tv-nav-item');
+        }
+
+        setLang('sv');
+        updateFocus();
+
+        if (document.addEventListener) {
+          document.addEventListener('keydown', handleKeyDown, false);
+        } else if (document.attachEvent) {
+          document.attachEvent('onkeydown', handleKeyDown);
+        }
+      } catch (err) {
+        // Felskydd
+      }
+    };
   </script>
 </body>
 </html>
