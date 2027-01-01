@@ -11,6 +11,112 @@
   <!-- QRCode.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
+  <!-- ES5 Polyfills för äldre Smart TV-webbläsare (krävs av Firebase 8.10.1 internt) -->
+  <script>
+    if (!Object.values) {
+      Object.values = function(obj) {
+        if (obj === null || obj === undefined) {
+          throw new TypeError('Cannot convert undefined or null to object');
+        }
+        var res = [];
+        var keys = Object.keys(obj);
+        for (var i = 0; i < keys.length; i++) {
+          res.push(obj[keys[i]]);
+        }
+        return res;
+      };
+    }
+    if (!Object.entries) {
+      Object.entries = function(obj) {
+        if (obj === null || obj === undefined) {
+          throw new TypeError('Cannot convert undefined or null to object');
+        }
+        var res = [];
+        var keys = Object.keys(obj);
+        for (var i = 0; i < keys.length; i++) {
+          res.push([keys[i], obj[keys[i]]]);
+        }
+        return res;
+      };
+    }
+    if (typeof Object.assign !== 'function') {
+      Object.assign = function(target) {
+        if (target === null || target === undefined) {
+          throw new TypeError('Cannot convert undefined or null to object');
+        }
+        var to = Object(target);
+        for (var i = 1; i < arguments.length; i++) {
+          var nextSource = arguments[i];
+          if (nextSource !== null && nextSource !== undefined) {
+            for (var nextKey in nextSource) {
+              if (Object.prototype.hasOwnProperty.call(nextSource, nextKey)) {
+                to[nextKey] = nextSource[nextKey];
+              }
+            }
+          }
+        }
+        return to;
+      };
+    }
+    if (!Array.prototype.includes) {
+      Array.prototype.includes = function(searchElement, fromIndex) {
+        var o = Object(this);
+        var len = o.length >>> 0;
+        if (len === 0) return false;
+        var n = fromIndex | 0;
+        var k = Math.max(n >= 0 ? n : len - Math.abs(n), 0);
+        while (k < len) {
+          if (o[k] === searchElement || (o[k] !== o[k] && searchElement !== searchElement)) {
+            return true;
+          }
+          k++;
+        }
+        return false;
+      };
+    }
+    if (!Array.prototype.find) {
+      Array.prototype.find = function(predicate) {
+        var o = Object(this);
+        var len = o.length >>> 0;
+        var thisArg = arguments[1];
+        for (var i = 0; i < len; i++) {
+          if (predicate.call(thisArg, o[i], i, o)) return o[i];
+        }
+        return undefined;
+      };
+    }
+    if (!Array.prototype.findIndex) {
+      Array.prototype.findIndex = function(predicate) {
+        var o = Object(this);
+        var len = o.length >>> 0;
+        var thisArg = arguments[1];
+        for (var i = 0; i < len; i++) {
+          if (predicate.call(thisArg, o[i], i, o)) return i;
+        }
+        return -1;
+      };
+    }
+    if (!String.prototype.includes) {
+      String.prototype.includes = function(search, start) {
+        if (typeof start !== 'number') start = 0;
+        if (start + search.length > this.length) return false;
+        return this.indexOf(search, start) !== -1;
+      };
+    }
+    if (!String.prototype.startsWith) {
+      String.prototype.startsWith = function(search, pos) {
+        pos = !pos || pos < 0 ? 0 : +pos;
+        return this.substring(pos, pos + search.length) === search;
+      };
+    }
+    if (!String.prototype.endsWith) {
+      String.prototype.endsWith = function(search, thisLen) {
+        if (thisLen === undefined || thisLen > this.length) thisLen = this.length;
+        return this.substring(thisLen - search.length, thisLen) === search;
+      };
+    }
+  </script>
+
   <!-- Firebase 8.10.1 UMD (Smart TV / Tizen-säker) -->
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
@@ -639,7 +745,7 @@
        ========================================================= -->
   <div id="view-loading" class="w-full h-full flex-center flex-col p-6 text-center">
     <div style="font-size: 46px; font-weight: 900; color: #facc15; letter-spacing: 2px;">ETT KVAR!</div>
-    <div class="text-xs text-gray-500 mt-1">v1.3 (Smart TV)</div>
+    <div class="text-xs text-gray-500 mt-1">v1.4 (Smart TV)</div>
     <div id="loading-status" class="mt-3 text-lg text-gray-300">Startar spelet...</div>
     <div id="loading-debug" class="hidden-view mt-4 p-3 rounded-xl text-left text-xs max-w-xl w-full" style="background-color: rgba(15,23,42,0.9); border: 1px solid #475569; color: #cbd5e1; font-family: monospace; white-space: pre-wrap; word-break: break-word;"></div>
     <div id="loading-actions" class="hidden-view mt-5 flex" style="gap: 12px;">
@@ -3155,30 +3261,31 @@
           try {
             db.settings({
               experimentalForceLongPolling: true,
-              useFetchStreams: false
+              useFetchStreams: false,
+              merge: true
             });
             debugLogs.push('INFO: Firestore settings (longPolling + noFetchStreams) OK');
           } catch (settingsErr1) {
             debugLogs.push('WARN: settings1: ' + (settingsErr1 && settingsErr1.message ? settingsErr1.message : String(settingsErr1)));
             try {
-              db.settings({ experimentalForceLongPolling: true });
+              db.settings({ experimentalForceLongPolling: true, merge: true });
               debugLogs.push('INFO: Firestore settings (longPolling) OK');
             } catch (settingsErr2) {
               debugLogs.push('WARN: settings2: ' + (settingsErr2 && settingsErr2.message ? settingsErr2.message : String(settingsErr2)));
             }
           }
         } catch (initErr) {
-          setLoadingMessage('Firebase-fel: ' + initErr.message, true);
+          setLoadingMessage('Firebase-fel: ' + (initErr && initErr.message ? initErr.message : String(initErr)), true);
           return;
         }
 
-        setLoadingMessage('Loggar in på spelservern...', false);
+        setLoadingMessage('Loggar in anonymt...', false);
         var authFinished = false;
         var authTimer = setTimeout(function() {
           if (!authFinished) {
-            setLoadingMessage('Inloggning tog för lång tid. Kontrollera att Anonymous Auth är aktiverat i Firebase.', true);
+            setLoadingMessage('Inloggningen tar för lång tid. Kontrollera nätverket och att Anonymous Authentication är aktiverat i Firebase.', true);
           }
-        }, 10000);
+        }, 12000);
 
         auth.signInAnonymously().then(function(cred) {
           authFinished = true;
@@ -3195,16 +3302,19 @@
         })['catch'](function(authErr) {
           authFinished = true;
           clearTimeout(authTimer);
-          setLoadingMessage('Inloggningsfel: ' + (authErr && authErr.message ? authErr.message : String(authErr)), true);
+          setLoadingMessage('Inloggningsfel (Anonymous Auth): ' + (authErr && authErr.message ? authErr.message : String(authErr)), true);
         });
       });
     }
 
-    /* Starta direkt utan att vänta på långsamma externa resurser */
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initApp);
+    /* Starta så fort DOM är redo (väntar inte på långsamma externa resurser) */
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+      setTimeout(initApp, 0);
+    } else if (document.addEventListener) {
+      document.addEventListener('DOMContentLoaded', initApp, false);
+      window.addEventListener('load', initApp, false);
     } else {
-      initApp();
+      window.onload = initApp;
     }
   </script>
 </body>
