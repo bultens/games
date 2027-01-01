@@ -109,29 +109,79 @@
 
       <p
         class="text-zinc-400 text-sm sm:text-base leading-relaxed"
-        data-sv="Kör igång direkt i webbläsaren – perfekt runt bordet med vänner och familj i mobilen."
-        data-en="Jump right in via your browser – perfect around the table with friends and family on mobile."
+        data-sv="Kör igång direkt i webbläsaren – perfekt runt bordet eller framför TV:n med vänner och familj."
+        data-en="Jump right in via your browser – perfect around the table or in front of the TV with friends and family."
       >
-        Kör igång direkt i webbläsaren – perfekt runt bordet med vänner och familj i mobilen.
+        Kör igång direkt i webbläsaren – perfekt runt bordet eller framför TV:n med vänner och familj.
       </p>
     </section>
 
-    <!-- Spelkort (centrerat för Snabbskiss) -->
-    <section aria-label="Spelmeny" class="max-w-md mx-auto">
+    <!-- Spelkort (responsivt 2-kolumners rutnät) -->
+    <section aria-label="Spelmeny" class="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
 
-      <!-- Snabbskiss -->
+      <!-- Svea Rike -->
       <a
-        href="snabbskiss.html"
-        class="game-card group relative flex flex-col justify-between p-6 rounded-3xl bg-gradient-to-br from-amber-500/15 via-white/[0.04] to-orange-500/10 border border-amber-400/40 hover:border-amber-300 hover:shadow-xl hover:shadow-amber-500/15"
+        href="svearike.html"
+        class="game-card group relative flex flex-col justify-between p-6 rounded-3xl bg-gradient-to-br from-sky-500/15 via-white/[0.04] to-indigo-500/10 border border-sky-400/40 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-500/15"
       >
         <span
-          class="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-sm"
+          class="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-sm"
           data-sv="Nytt!"
           data-en="New!"
         >
           Nytt!
         </span>
 
+        <div>
+          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-2xl shadow-lg shadow-sky-500/20 mb-5 group-hover:scale-105 transition">
+            🏰
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 mb-2">
+            <span
+              class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg bg-sky-400/15 text-sky-300 border border-sky-400/25"
+              data-sv="Brädspel • TV + Mobil"
+              data-en="Board Game • TV + Mobile"
+            >
+              Brädspel • TV + Mobil
+            </span>
+          </div>
+
+          <h2 class="text-xl font-extrabold text-white group-hover:text-sky-300 transition mb-2">
+            Svea Rike
+          </h2>
+
+          <p
+            class="text-sm text-zinc-400 leading-relaxed mb-4"
+            data-sv="Ett brickläggningsspel i Carcassonne-stil där TV:n är er gemensamma spelplan och varje spelare styr från sin egen mobil."
+            data-en="A Carcassonne-inspired tile-laying game where the TV acts as your shared board and every player controls their moves from their own phone."
+          >
+            Ett brickläggningsspel i Carcassonne-stil där TV:n är er gemensamma spelplan och varje spelare styr från sin egen mobil.
+          </p>
+
+          <!-- Tips-ruta: Öppna på TV först -->
+          <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-sky-950/50 border border-sky-400/25 text-xs text-sky-200 leading-snug">
+            <span class="text-base leading-none shrink-0 mt-0.5">📺</span>
+            <span
+              data-sv="Tips: Öppna spelet på TV:n först och anslut sedan mobilerna genom att skanna QR-koden på skärmen."
+              data-en="Tip: Open the game on your TV first, then connect your phones by scanning the QR code on screen."
+            >
+              Tips: Öppna spelet på TV:n först och anslut sedan mobilerna genom att skanna QR-koden på skärmen.
+            </span>
+          </div>
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-sm font-bold text-sky-300">
+          <span data-sv="Starta på TV / Spela" data-en="Launch on TV / Play">Starta på TV / Spela</span>
+          <span class="group-hover:translate-x-1.5 transition-transform">→</span>
+        </div>
+      </a>
+
+      <!-- Snabbskiss -->
+      <a
+        href="rita-gissa.html"
+        class="game-card group relative flex flex-col justify-between p-6 rounded-3xl bg-gradient-to-br from-amber-500/15 via-white/[0.04] to-orange-500/10 border border-amber-400/40 hover:border-amber-300 hover:shadow-xl hover:shadow-amber-500/15"
+      >
         <div>
           <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-2xl shadow-lg shadow-amber-500/20 mb-5 group-hover:scale-105 transition">
             ✏️
