@@ -450,7 +450,7 @@
                     </svg>
                 </div>
                 <h1 class="font-medieval text-3xl sm:text-4xl font-extrabold text-amber-300 tracking-wide">Svea Rike</h1>
-                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v1.5</span></p>
+                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v1.6</span></p>
             </div>
 
             <!-- Lägesväljare (Flikar) -->
@@ -532,15 +532,23 @@
                 <!-- Spelare -->
                 <div class="mb-6">
                     <div class="flex items-center justify-between mb-2">
-                        <label class="text-xs font-semibold uppercase tracking-wider text-amber-300/90">Spelare (2–5)</label>
+                        <label class="text-xs font-semibold uppercase tracking-wider text-amber-300/90">Spelare &amp; turordning (2–5)</label>
                         <div class="flex gap-1.5">
                             <button onclick="changePlayerCount(-1)" class="game-btn w-7 h-7 rounded-lg bg-slate-700 text-white font-bold flex items-center justify-center">−</button>
                             <span id="playerCountDisplay" class="w-6 text-center font-bold text-amber-300">2</span>
                             <button onclick="changePlayerCount(1)" class="game-btn w-7 h-7 rounded-lg bg-slate-700 text-white font-bold flex items-center justify-center">+</button>
                         </div>
                     </div>
-                    <div id="playerSetupList" class="space-y-2">
+                    <div id="playerSetupList" class="space-y-2 mb-2.5">
                         <!-- Fylls i av JS -->
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="shuffleSetupOrder()" class="game-btn rounded-xl py-2 px-2.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-200">
+                            🎲 Slumpa ordning
+                        </button>
+                        <button onclick="randomizeSetupStarter()" class="game-btn rounded-xl py-2 px-2.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-200">
+                            🎯 Slumpa start
+                        </button>
                     </div>
                 </div>
 
@@ -556,7 +564,7 @@
         <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto custom-scroll border-amber-400/50">
             <div class="flex items-center justify-between mb-5">
                 <div>
-                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v1.5</span></span>
+                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v1.6</span></span>
                     <h2 class="font-medieval text-2xl sm:text-3xl font-extrabold text-white">Anslut med mobilerna</h2>
                 </div>
                 <button onclick="leaveRoomToMenu()" class="game-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-rose-400 text-xs font-semibold">Avbryt</button>
@@ -611,8 +619,17 @@
             <div id="mobileHostControls" class="hidden space-y-3 mb-4 text-left bg-slate-900/70 border border-amber-400/30 rounded-2xl p-3.5">
                 <div class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
                     <span>👑</span>
-                    <span>Du är Spelledare – välj spellängd</span>
+                    <span>Du är Spelledare – turordning &amp; regler</span>
                 </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btnMobileShuffleOrder" onclick="shuffleRoomOrder()" class="game-btn rounded-xl py-2 px-2.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-200">
+                        🎲 Slumpa ordning
+                    </button>
+                    <button id="btnMobileRandomStart" onclick="randomizeRoomStarter()" class="game-btn rounded-xl py-2 px-2.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-200">
+                        🎯 Slumpa start
+                    </button>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-snug">Använd ▲ / ▼ i listan ovan för att ändra ordning. Spelare 1 startar.</p>
                 <div class="grid grid-cols-2 gap-2">
                     <button id="mobileModeQuick" onclick="setRoomDeckSize(36)" class="game-btn rounded-xl p-2.5 text-xs sm:text-sm font-semibold border border-slate-600 bg-slate-800/70 text-slate-300">
                         ⚡ Snabbspel (36)
@@ -951,6 +968,7 @@
 
         var state = {
             status: 'menu',
+            hostPlayerId: null,
             players: [],
             board: {},
             deck: [],
@@ -1438,8 +1456,10 @@
 
         function startNewGameState(playersList, deckSize) {
             var deck = buildShuffledDeck(deckSize);
+            var preservedHostId = state.hostPlayerId || (playersList.length > 0 ? (playersList[0].id || 'local_0') : null);
             state = {
                 status: 'playing',
+                hostPlayerId: preservedHostId,
                 players: playersList.map(function (p, idx) {
                     return {
                         id: p.id || ('local_' + idx),
@@ -1578,6 +1598,7 @@
             if (!roomCode || !window.SveaFirebase) return Promise.resolve();
             return window.SveaFirebase.updateRoom(roomCode, {
                 status: state.status,
+                hostPlayerId: state.hostPlayerId,
                 deckSize: selectedDeckSize,
                 players: state.players,
                 boardJson: JSON.stringify(state.board),
@@ -1604,6 +1625,47 @@
             }
         }
 
+        function moveRoomPlayer(idx, delta) {
+            if (!roomCode || !window.SveaFirebase) return;
+            var target = idx + delta;
+            if (target < 0 || target >= state.players.length) return;
+            var copy = state.players.slice();
+            var tmp = copy[idx];
+            copy[idx] = copy[target];
+            copy[target] = tmp;
+            state.players = copy;
+            renderMobileWaitRoom();
+            window.SveaFirebase.updateRoom(roomCode, { players: copy })['catch'](function () {});
+        }
+
+        function shuffleRoomOrder() {
+            if (!roomCode || !window.SveaFirebase || state.players.length < 2) return;
+            var copy = state.players.slice();
+            for (var i = copy.length - 1; i > 0; i--) {
+                var j = Math.floor(Math.random() * (i + 1));
+                var tmp = copy[i];
+                copy[i] = copy[j];
+                copy[j] = tmp;
+            }
+            state.players = copy;
+            playSound('rotate');
+            showToast('🎲 Ny turordning! ' + copy[0].name + ' börjar.', 'info');
+            renderMobileWaitRoom();
+            window.SveaFirebase.updateRoom(roomCode, { players: copy })['catch'](function () {});
+        }
+
+        function randomizeRoomStarter() {
+            if (!roomCode || !window.SveaFirebase || state.players.length < 2) return;
+            var copy = state.players.slice();
+            var startIdx = Math.floor(Math.random() * copy.length);
+            var rotated = copy.slice(startIdx).concat(copy.slice(0, startIdx));
+            state.players = rotated;
+            playSound('rotate');
+            showToast('🎯 ' + rotated[0].name + ' slumpades att börja!', 'info');
+            renderMobileWaitRoom();
+            window.SveaFirebase.updateRoom(roomCode, { players: rotated })['catch'](function () {});
+        }
+
         function applyRemoteRoomData(data) {
             if (!data) return;
 
@@ -1616,6 +1678,7 @@
             }
             state.status = data.status || 'lobby';
             state.players = data.players || [];
+            state.hostPlayerId = data.hostPlayerId || (state.players.length > 0 ? state.players[0].id : null);
             state.board = data.boardJson ? JSON.parse(data.boardJson) : {};
             state.deck = data.deck || [];
             state.currentPlayerIdx = data.currentPlayerIdx || 0;
@@ -1705,6 +1768,7 @@
 
                 return window.SveaFirebase.createRoom(code, {
                     status: 'lobby',
+                    hostPlayerId: null,
                     deckSize: selectedDeckSize,
                     players: [],
                     boardJson: '{}',
@@ -1785,12 +1849,16 @@
 
             list.innerHTML = state.players.map(function (p, idx) {
                 var col = PLAYER_COLORS[p.colorIdx];
-                var hostBadge = idx === 0 ? '<span class="text-xs font-semibold text-amber-300">👑 Spelledare</span>' : '<span class="text-xs font-semibold text-emerald-400">Redo ✓</span>';
-                return '<div class="flex items-center justify-between bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5">' +
+                var isHost = (state.hostPlayerId && p.id === state.hostPlayerId) || (!state.hostPlayerId && idx === 0);
+                var startBadge = idx === 0
+                    ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300">▶ Startar</span>'
+                    : '<span class="text-xs font-semibold text-emerald-400">Redo ✓</span>';
+                return '<div class="flex items-center justify-between bg-slate-800/80 border ' + (idx === 0 ? 'border-amber-400/60' : 'border-slate-700') + ' rounded-xl px-3.5 py-2.5">' +
                     '<div class="flex items-center gap-2.5">' +
-                    '<span class="w-4 h-4 rounded-full shadow" style="background:' + col.hex + '"></span>' +
-                    '<span class="font-bold text-white">' + escapeHtml(p.name) + '</span>' +
-                    '</div>' + hostBadge + '</div>';
+                    '<span class="font-mono text-xs font-bold text-slate-400 w-4">' + (idx + 1) + '.</span>' +
+                    '<span class="w-4 h-4 rounded-full shadow shrink-0" style="background:' + col.hex + '"></span>' +
+                    '<span class="font-bold text-white">' + escapeHtml(p.name) + (isHost ? ' 👑' : '') + '</span>' +
+                    '</div>' + startBadge + '</div>';
             }).join('');
 
             startBtn.disabled = state.players.length < 1;
@@ -1860,8 +1928,9 @@
                 var updatedPlayers = alreadyIn ? existingPlayers : existingPlayers.concat([
                     { id: uid, name: name, colorIdx: existingPlayers.length % PLAYER_COLORS.length, score: 0, meeples: 7 }
                 ]);
+                var hostId = roomData.hostPlayerId || (updatedPlayers.length > 0 ? updatedPlayers[0].id : uid);
 
-                return window.SveaFirebase.updateRoom(code, { players: updatedPlayers });
+                return window.SveaFirebase.updateRoom(code, { players: updatedPlayers, hostPlayerId: hostId });
             }).then(function () {
                 document.getElementById('startModal').classList.add('hidden');
                 document.getElementById('mobileWaitModal').classList.remove('hidden');
@@ -1892,17 +1961,27 @@
             var startBtn = document.getElementById('btnMobileStartGame');
             if (!list) return;
 
-            var hostPlayer = state.players.length > 0 ? state.players[0] : null;
+            var hostId = state.hostPlayerId || (state.players.length > 0 ? state.players[0].id : null);
+            var hostPlayer = null;
+            for (var hi = 0; hi < state.players.length; hi++) {
+                if (state.players[hi].id === hostId) { hostPlayer = state.players[hi]; break; }
+            }
+            if (!hostPlayer && state.players.length > 0) hostPlayer = state.players[0];
             var amIHost = hostPlayer && hostPlayer.id === myPlayerId;
 
             if (subtitle) {
                 subtitle.textContent = amIHost
-                    ? 'Du anslöt först och styr inställningarna!'
+                    ? 'Du anslöt först och styr turordning & inställningar!'
                     : 'Ansluten! Inväntar start från spelledaren.';
             }
 
             toggleClass(hostBox, 'hidden', !amIHost);
             toggleClass(guestBox, 'hidden', amIHost);
+
+            var shuffleBtn = document.getElementById('btnMobileShuffleOrder');
+            var randStartBtn = document.getElementById('btnMobileRandomStart');
+            if (shuffleBtn) shuffleBtn.disabled = state.players.length < 2;
+            if (randStartBtn) randStartBtn.disabled = state.players.length < 2;
 
             if (!amIHost && guestText) {
                 guestText.textContent = hostPlayer
@@ -1918,15 +1997,26 @@
             list.innerHTML = state.players.map(function (p, idx) {
                 var col = PLAYER_COLORS[p.colorIdx];
                 var isMe = p.id === myPlayerId;
-                var borderCls = isMe ? 'border-amber-400/70' : 'border-slate-700';
-                var badge = idx === 0
-                    ? '<span class="text-xs font-semibold text-amber-300">👑 Spelledare</span>'
-                    : '<span class="text-xs font-semibold text-emerald-400">Redo ✓</span>';
-                return '<div class="flex items-center justify-between bg-slate-800/80 border ' + borderCls + ' rounded-xl px-3.5 py-2">' +
-                    '<div class="flex items-center gap-2.5">' +
-                    '<span class="w-3.5 h-3.5 rounded-full shadow" style="background:' + col.hex + '"></span>' +
-                    '<span class="font-bold text-sm text-white">' + escapeHtml(p.name) + (isMe ? ' (Du)' : '') + '</span>' +
-                    '</div>' + badge + '</div>';
+                var isHost = p.id === hostId;
+                var borderCls = idx === 0 ? 'border-amber-400/70' : (isMe ? 'border-slate-500' : 'border-slate-700');
+                var startTag = idx === 0
+                    ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">▶ Startar</span>'
+                    : '';
+                var moveBtns = (amIHost && state.players.length > 1)
+                    ? '<div class="flex items-center gap-1">' +
+                        '<button onclick="moveRoomPlayer(' + idx + ', -1)" ' + (idx === 0 ? 'disabled ' : '') + 'class="game-btn w-7 h-7 rounded-lg bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center" title="Flytta upp">▲</button>' +
+                        '<button onclick="moveRoomPlayer(' + idx + ', 1)" ' + (idx === state.players.length - 1 ? 'disabled ' : '') + 'class="game-btn w-7 h-7 rounded-lg bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center" title="Flytta ner">▼</button>' +
+                      '</div>'
+                    : (idx === 0 ? '' : '<span class="text-xs font-semibold text-emerald-400">Redo ✓</span>');
+
+                return '<div class="flex items-center justify-between gap-2 bg-slate-800/80 border ' + borderCls + ' rounded-xl px-3 py-2">' +
+                    '<div class="flex items-center gap-2 min-w-0">' +
+                    '<span class="font-mono text-xs font-bold text-slate-400 w-4 shrink-0">' + (idx + 1) + '.</span>' +
+                    '<span class="w-3.5 h-3.5 rounded-full shadow shrink-0" style="background:' + col.hex + '"></span>' +
+                    '<span class="font-bold text-sm text-white truncate">' + escapeHtml(p.name) + (isHost ? ' 👑' : '') + (isMe ? ' (Du)' : '') + '</span>' +
+                    '</div>' +
+                    '<div class="flex items-center gap-1.5 shrink-0">' + startTag + moveBtns + '</div>' +
+                    '</div>';
             }).join('');
 
             if (startBtn) startBtn.disabled = state.players.length < 1;
@@ -2027,13 +2117,53 @@
             var list = document.getElementById('playerSetupList');
             list.innerHTML = setupPlayers.map(function (p, idx) {
                 var col = PLAYER_COLORS[p.colorIdx];
-                return '<div class="flex items-center gap-2 bg-slate-900/70 border border-slate-700 rounded-xl px-3 py-2">' +
+                var startTag = idx === 0
+                    ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 shrink-0">▶ Startar</span>'
+                    : '';
+                return '<div class="flex items-center gap-2 bg-slate-900/70 border ' + (idx === 0 ? 'border-amber-400/60' : 'border-slate-700') + ' rounded-xl px-3 py-2">' +
+                    '<span class="font-mono text-xs font-bold text-slate-400 w-4 shrink-0">' + (idx + 1) + '.</span>' +
                     '<span class="w-4 h-4 rounded-full shrink-0 shadow" style="background:' + col.hex + '"></span>' +
                     '<input type="text" maxlength="16" value="' + escapeHtml(p.name) + '" ' +
                     'oninput="setupPlayers[' + idx + '].name = this.value || \'Spelare ' + (idx + 1) + '\'" ' +
-                    'class="flex-1 bg-transparent text-sm text-white font-semibold focus:outline-none" />' +
+                    'class="flex-1 min-w-0 bg-transparent text-sm text-white font-semibold focus:outline-none" />' +
+                    startTag +
+                    '<div class="flex items-center gap-1 shrink-0">' +
+                    '<button onclick="moveSetupPlayer(' + idx + ', -1)" ' + (idx === 0 ? 'disabled ' : '') + 'class="game-btn w-6 h-6 rounded-md bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center justify-center" title="Flytta upp">▲</button>' +
+                    '<button onclick="moveSetupPlayer(' + idx + ', 1)" ' + (idx === setupPlayers.length - 1 ? 'disabled ' : '') + 'class="game-btn w-6 h-6 rounded-md bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center justify-center" title="Flytta ner">▼</button>' +
+                    '</div>' +
                     '</div>';
             }).join('');
+        }
+
+        function moveSetupPlayer(idx, delta) {
+            var target = idx + delta;
+            if (target < 0 || target >= setupPlayers.length) return;
+            var tmp = setupPlayers[idx];
+            setupPlayers[idx] = setupPlayers[target];
+            setupPlayers[target] = tmp;
+            renderPlayerSetupList();
+        }
+
+        function shuffleSetupOrder() {
+            if (setupPlayers.length < 2) return;
+            for (var i = setupPlayers.length - 1; i > 0; i--) {
+                var j = Math.floor(Math.random() * (i + 1));
+                var tmp = setupPlayers[i];
+                setupPlayers[i] = setupPlayers[j];
+                setupPlayers[j] = tmp;
+            }
+            playSound('rotate');
+            showToast('🎲 Ny turordning! ' + setupPlayers[0].name + ' börjar.', 'info');
+            renderPlayerSetupList();
+        }
+
+        function randomizeSetupStarter() {
+            if (setupPlayers.length < 2) return;
+            var startIdx = Math.floor(Math.random() * setupPlayers.length);
+            setupPlayers = setupPlayers.slice(startIdx).concat(setupPlayers.slice(0, startIdx));
+            playSound('rotate');
+            showToast('🎯 ' + setupPlayers[0].name + ' slumpades att börja!', 'info');
+            renderPlayerSetupList();
         }
 
         function startLocalGame() {
