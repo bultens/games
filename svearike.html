@@ -164,6 +164,16 @@
 
     <!-- FELBANNER FÖR TV-FELSÖKNING (visas bara om webbläsaren kastar ett oväntat fel) -->
     <div id="tvFatalError" style="display:none; position:fixed; top:12px; left:12px; right:12px; z-index:9999; background:#7f1d1d; color:#fef2f2; border:2px solid #f87171; border-radius:12px; padding:12px 16px; font-size:14px; font-family:monospace;"></div>
+    <script>
+        /* Eget litet ES5-skript högst upp så att även laddningsfel på Smart TV alltid fångas */
+        window.onerror = function (msg, url, line) {
+            var el = document.getElementById('tvFatalError');
+            if (el) {
+                el.style.display = 'block';
+                el.textContent = 'TV-fel: ' + msg + (line ? ' (rad ' + line + ')' : '');
+            }
+        };
+    </script>
 
     <!-- HUVUDCANVAS FÖR SPELPLANEN -->
     <canvas id="gameCanvas"></canvas>
@@ -478,10 +488,13 @@
         <div class="glass-panel rounded-3xl max-w-md w-full p-6 text-center border-amber-400/40">
             <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-800 border border-amber-400/40 text-3xl mb-3">📱</div>
             <h2 class="font-medieval text-2xl font-extrabold text-amber-300">Ansluten till rum <span id="mobileWaitCode" class="font-mono">----</span></h2>
-            <p class="text-sm text-slate-300 mt-1 mb-4">Väntar på att spelet ska startas på TV:n...</p>
+            <p class="text-sm text-slate-300 mt-1 mb-4">När alla anslutit kan ni starta spelet härifrån eller på TV:n.</p>
 
             <div id="mobileWaitPlayers" class="space-y-2 text-left mb-5"></div>
 
+            <button id="btnMobileStartGame" onclick="startGameFromMobile()" class="game-btn w-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600 text-slate-950 font-extrabold text-base py-3 rounded-xl shadow-xl mb-2.5">
+                Starta spelet på TV:n
+            </button>
             <button onclick="leaveRoomToMenu()" class="game-btn w-full bg-slate-700 text-slate-200 font-semibold py-2.5 rounded-xl text-sm">
                 Lämna rum
             </button>
@@ -526,139 +539,184 @@
     </div>
 
     <!-- ========================================================================
-         FIREBASE & FIRESTORE BRYGGA (ES MODULE)
+         FIREBASE & FIRESTORE BRYGGA (TV-KOMPATIBEL ES5/UMD)
          ======================================================================== -->
-    <!-- Försöker läsa in extern firebase-config.js från samma mapp (för klassisk JS-variabel) -->
+    <!-- Klassisk Firebase 8.10.1 UMD fungerar även på äldre Smart TV-webbläsare utan ES-moduler -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <!-- Försöker läsa in extern firebase-config.js från samma mapp -->
     <script src="firebase-config.js"></script>
 
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    <script>
+        (function () {
+            // Reservkonfiguration om varken firebase-config.js eller miljövariabel används
+            var CUSTOM_FIREBASE_CONFIG = {
+                apiKey: "",
+                authDomain: "",
+                projectId: "",
+                storageBucket: "",
+                messagingSenderId: "",
+                appId: ""
+            };
 
-        // Reservkonfiguration om varken firebase-config.js eller miljövariabel används
-        const CUSTOM_FIREBASE_CONFIG = {
-            apiKey: "",
-            authDomain: "",
-            projectId: "",
-            storageBucket: "",
-            messagingSenderId: "",
-            appId: ""
-        };
+            var appId = typeof __app_id !== 'undefined' ? __app_id : 'svea-rike-web';
+            var db = null;
+            var auth = null;
+            var currentUser = null;
+            var initPromise = null;
 
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'svea-rike-web';
-        let db = null;
-        let auth = null;
-        let currentUser = null;
-        let initPromise = null;
-
-        // Hämtar Firebase-konfiguration från miljö, global variabel eller ES-modul (./firebase-config.js)
-        async function resolveFirebaseConfig() {
-            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                return JSON.parse(__firebase_config);
+            // Läser in firebase-config.js som text om den råkar använda "export"-syntax (fungerar på TV)
+            function fetchConfigFallback() {
+                return new Promise(function (resolve) {
+                    try {
+                        var xhr = new XMLHttpRequest();
+                        xhr.open('GET', 'firebase-config.js', true);
+                        xhr.onreadystatechange = function () {
+                            if (xhr.readyState !== 4) return;
+                            if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
+                                try {
+                                    var match = xhr.responseText.match(/\{[\s\S]*\}/);
+                                    if (match) {
+                                        var parsed = (new Function('return (' + match[0] + ');'))();
+                                        if (parsed && parsed.apiKey) {
+                                            resolve(parsed);
+                                            return;
+                                        }
+                                    }
+                                } catch (e) {}
+                            }
+                            resolve(CUSTOM_FIREBASE_CONFIG);
+                        };
+                        xhr.onerror = function () { resolve(CUSTOM_FIREBASE_CONFIG); };
+                        xhr.send();
+                    } catch (e) {
+                        resolve(CUSTOM_FIREBASE_CONFIG);
+                    }
+                });
             }
-            if (typeof window.firebaseConfig !== 'undefined' && window.firebaseConfig && window.firebaseConfig.apiKey) {
-                return window.firebaseConfig;
-            }
-            if (typeof firebaseConfig !== 'undefined' && firebaseConfig && firebaseConfig.apiKey) {
-                return firebaseConfig;
-            }
-            try {
-                const mod = await import('./firebase-config.js');
-                const exported = mod.firebaseConfig || mod.default;
-                if (exported && exported.apiKey) return exported;
-            } catch (e) {
-                // Ignorera om filen saknas eller inte är en ES-modul
-            }
-            return CUSTOM_FIREBASE_CONFIG;
-        }
 
-        async function ensureFirebaseReady() {
-            if (currentUser && db) return true;
-            if (initPromise) return initPromise;
+            function resolveFirebaseConfig() {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    return Promise.resolve(JSON.parse(__firebase_config));
+                }
+                if (typeof window.firebaseConfig !== 'undefined' && window.firebaseConfig && window.firebaseConfig.apiKey) {
+                    return Promise.resolve(window.firebaseConfig);
+                }
+                if (typeof firebaseConfig !== 'undefined' && firebaseConfig && firebaseConfig.apiKey) {
+                    return Promise.resolve(firebaseConfig);
+                }
+                return fetchConfigFallback();
+            }
 
-            initPromise = (async () => {
-                try {
-                    const cfg = await resolveFirebaseConfig();
+            function ensureFirebaseReady() {
+                if (currentUser && db) return Promise.resolve(true);
+                if (initPromise) return initPromise;
 
+                initPromise = resolveFirebaseConfig().then(function (cfg) {
+                    if (typeof firebase === 'undefined') {
+                        throw new Error('Firebase-skriptet kunde inte laddas. Kontrollera internetanslutningen.');
+                    }
                     if (!cfg || !cfg.apiKey || !cfg.projectId) {
-                        throw new Error('Firebase-konfiguration saknas. Kontrollera att firebase-config.js ligger i samma mapp och exporterar/definierar firebaseConfig.');
+                        throw new Error('Firebase-konfiguration saknas. Kontrollera att firebase-config.js ligger i samma mapp.');
                     }
 
-                    const app = initializeApp(cfg);
-                    db = getFirestore(app);
-                    auth = getAuth(app);
-
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(auth);
+                    if (!firebase.apps || firebase.apps.length === 0) {
+                        firebase.initializeApp(cfg);
                     }
-                    currentUser = auth.currentUser;
-                    return true;
-                } catch (err) {
+                    db = firebase.firestore();
+                    auth = firebase.auth();
+
+                    var authPromise = (typeof __initial_auth_token !== 'undefined' && __initial_auth_token)
+                        ? auth.signInWithCustomToken(__initial_auth_token)
+                        : auth.signInAnonymously();
+
+                    return authPromise.then(function (cred) {
+                        currentUser = (cred && cred.user) ? cred.user : auth.currentUser;
+                        return true;
+                    });
+                }).catch(function (err) {
                     initPromise = null;
                     throw err;
-                }
-            })();
+                });
 
-            return initPromise;
-        }
-
-        function getRoomRef(roomCode) {
-            return doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomCode);
-        }
-
-        // Exponera Firestore-bryggan till huvudskriptet
-        window.SveaFirebase = {
-            ensureReady: ensureFirebaseReady,
-            getUserId: function () { return currentUser ? currentUser.uid : null; },
-            async createRoom(roomCode, roomData) {
-                await ensureFirebaseReady();
-                if (!currentUser) throw new Error('Inte inloggad');
-                const ref = getRoomRef(roomCode);
-                await setDoc(ref, roomData);
-            },
-            async getRoom(roomCode) {
-                await ensureFirebaseReady();
-                if (!currentUser) throw new Error('Inte inloggad');
-                const snap = await getDoc(getRoomRef(roomCode));
-                return snap.exists() ? snap.data() : null;
-            },
-            async updateRoom(roomCode, partialData) {
-                await ensureFirebaseReady();
-                if (!currentUser) throw new Error('Inte inloggad');
-                await updateDoc(getRoomRef(roomCode), partialData);
-            },
-            subscribeRoom(roomCode, onData, onError) {
-                if (!currentUser || !db) return () => {};
-                const ref = getRoomRef(roomCode);
-                return onSnapshot(
-                    ref,
-                    (snap) => {
-                        if (snap.exists()) onData(snap.data());
-                    },
-                    (err) => {
-                        console.error('Firestore onSnapshot-fel:', err);
-                        if (onError) onError(err);
-                    }
-                );
+                return initPromise;
             }
-        };
+
+            function getRoomRef(code) {
+                return db.collection('artifacts').doc(appId)
+                    .collection('public').doc('data')
+                    .collection('rooms').doc(code);
+            }
+
+            window.SveaFirebase = {
+                ensureReady: ensureFirebaseReady,
+                getUserId: function () { return currentUser ? currentUser.uid : null; },
+                createRoom: function (code, roomData) {
+                    return ensureFirebaseReady().then(function () {
+                        if (!currentUser) throw new Error('Inte inloggad');
+                        return getRoomRef(code).set(roomData);
+                    });
+                },
+                getRoom: function (code) {
+                    return ensureFirebaseReady().then(function () {
+                        if (!currentUser) throw new Error('Inte inloggad');
+                        return getRoomRef(code).get().then(function (snap) {
+                            return snap.exists ? snap.data() : null;
+                        });
+                    });
+                },
+                updateRoom: function (code, partialData) {
+                    return ensureFirebaseReady().then(function () {
+                        if (!currentUser) throw new Error('Inte inloggad');
+                        return getRoomRef(code).update(partialData);
+                    });
+                },
+                subscribeRoom: function (code, onData, onError) {
+                    if (!currentUser || !db) return function () {};
+                    return getRoomRef(code).onSnapshot(
+                        function (snap) {
+                            if (snap.exists) onData(snap.data());
+                        },
+                        function (err) {
+                            console.error('Firestore onSnapshot-fel:', err);
+                            if (onError) onError(err);
+                        }
+                    );
+                }
+            };
+        })();
     </script>
 
     <!-- ========================================================================
          HUVUDSKRIPT: SPELMOTOR, GRAFIK, REGLER, KAMERA & TV/MOBIL-FLÖDE
          ======================================================================== -->
     <script>
-        /* Fånga oväntade fel och visa på skärmen (ovärderligt på Smart TV utan DevTools) */
-        window.onerror = function (msg, url, line) {
-            var el = document.getElementById('tvFatalError');
-            if (el) {
-                el.style.display = 'block';
-                el.textContent = 'TV-fel: ' + msg + (line ? ' (rad ' + line + ')' : '');
-            }
-        };
+        /* Hjälpfunktioner för maximal Smart TV-kompatibilitet (utan spread/URLSearchParams) */
+        function setToArray(s) {
+            var arr = [];
+            s.forEach(function (v) { arr.push(v); });
+            return arr;
+        }
+        function mapValuesToArray(m) {
+            var arr = [];
+            m.forEach(function (v) { arr.push(v); });
+            return arr;
+        }
+        function getQueryParam(name) {
+            var q = window.location.search || '';
+            var regex = new RegExp('[?&]' + name + '=([^&#]*)');
+            var res = regex.exec(q);
+            return res ? decodeURIComponent(res[1].replace(/\+/g, ' ')) : null;
+        }
+        function buildRoomUrl(code) {
+            var base = window.location.href.split('?')[0].split('#')[0];
+            return base + '?room=' + encodeURIComponent(code);
+        }
+        function isSmartTV() {
+            var ua = navigator.userAgent || '';
+            return /Tizen|Web0S|WebOS|SmartTV|SMART-TV|BRAVIA|Android TV|AFTB|AFTM|AFTS|AFTN|CrKey|HbbTV|NetCast|Viera|Opera TV|AppleTV|Xbox|PlayStation/i.test(ua);
+        }
 
         /* =====================================================================
            1. KONSTANTER, FÄRGER & 72 KLASSISKA BRICKOR
@@ -901,14 +959,16 @@
                 }
             }
             const moves = [];
-            for (const ck of candidates) {
-                const [x, y] = ck.split(',').map(Number);
-                const rots = [];
-                for (let r = 0; r < 4; r++) {
+            candidates.forEach(function (ck) {
+                var parts = ck.split(',');
+                var x = Number(parts[0]);
+                var y = Number(parts[1]);
+                var rots = [];
+                for (var r = 0; r < 4; r++) {
                     if (canPlaceTileAt(x, y, tileId, r)) rots.push(r);
                 }
-                if (rots.length > 0) moves.push({ x, y, rotations: rots });
-            }
+                if (rots.length > 0) moves.push({ x: x, y: y, rotations: rots });
+            });
             return moves;
         }
 
@@ -951,7 +1011,8 @@
                 const rotGroups = getRotatedGroups(rawGroups, tile.rotation);
                 const dirsInGroup = rotGroups[curr.gIdx] || [];
 
-                for (const d of dirsInGroup) {
+                for (var di = 0; di < dirsInGroup.length; di++) {
+                    var d = dirsInGroup[di];
                     const nx = curr.x + DIRS[d].dx;
                     const ny = curr.y + DIRS[d].dy;
                     const neighbor = state.board[coordKey(nx, ny)];
@@ -962,7 +1023,13 @@
                         const nRawGroups = featureType === 'city' ? nDef.cityGroups : nDef.roadGroups;
                         const nRotGroups = getRotatedGroups(nRawGroups, neighbor.rotation);
                         const oppDir = DIRS[d].opp;
-                        const nGroupIdx = nRotGroups.findIndex(g => g.includes(oppDir));
+                        var nGroupIdx = -1;
+                        for (var gi = 0; gi < nRotGroups.length; gi++) {
+                            if (nRotGroups[gi].indexOf(oppDir) !== -1) {
+                                nGroupIdx = gi;
+                                break;
+                            }
+                        }
                         if (nGroupIdx !== -1) {
                             const vKey = `${nx},${ny},${nGroupIdx}`;
                             if (!visited.has(vKey)) {
@@ -1070,7 +1137,8 @@
             // Räkna antal följeslagare per spelare (majoritetsregel)
             const counts = {};
             let maxCount = 0;
-            for (const pIdx of meeples) {
+            for (var mi = 0; mi < meeples.length; mi++) {
+                var pIdx = meeples[mi];
                 counts[pIdx] = (counts[pIdx] || 0) + 1;
                 if (counts[pIdx] > maxCount) maxCount = counts[pIdx];
             }
@@ -1111,7 +1179,7 @@
             def.cityGroups.forEach((_, gIdx) => {
                 const info = analyzeFeature(x, y, 'city', gIdx);
                 if (info.complete && info.meeples.length > 0) {
-                    const sig = 'C:' + [...info.tiles].sort().join('|');
+                    const sig = 'C:' + setToArray(info.tiles).sort().join('|');
                     if (!scoredFeatures.has(sig)) {
                         scoredFeatures.add(sig);
                         const pts = info.tiles.size * 2 + info.shields * 2;
@@ -1132,7 +1200,7 @@
             def.roadGroups.forEach((_, gIdx) => {
                 const info = analyzeFeature(x, y, 'road', gIdx);
                 if (info.complete && info.meeples.length > 0) {
-                    const sig = 'R:' + [...info.tiles].sort().join('|');
+                    const sig = 'R:' + setToArray(info.tiles).sort().join('|');
                     if (!scoredFeatures.has(sig)) {
                         scoredFeatures.add(sig);
                         const pts = info.tiles.size;
@@ -1172,7 +1240,8 @@
             for (const key in state.board) {
                 const t = state.board[key];
                 if (!t.meeple) continue;
-                const { featureType, featureIdx } = t.meeple;
+                var featureType = t.meeple.featureType;
+                var featureIdx = t.meeple.featureIdx;
 
                 if (featureType === 'monastery') {
                     const mInfo = analyzeMonastery(t.x, t.y);
@@ -1181,7 +1250,7 @@
                     t.meeple = null;
                 } else {
                     const info = analyzeFeature(t.x, t.y, featureType, featureIdx);
-                    const sig = featureType + ':' + [...info.tiles].sort().join('|');
+                    const sig = featureType + ':' + setToArray(info.tiles).sort().join('|');
                     if (!scored.has(sig)) {
                         scored.add(sig);
                         const pts = featureType === 'city' ? (info.tiles.size + info.shields) : info.tiles.size;
@@ -1211,7 +1280,9 @@
             // Fisher-Yates shuffle
             for (let i = all.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
-                [all[i], all[j]] = [all[j], all[i]];
+                var tmp = all[i];
+                all[i] = all[j];
+                all[j] = tmp;
             }
             return all.slice(0, Math.max(10, deckSize - 1));
         }
@@ -1277,21 +1348,22 @@
             updateHUD();
         }
 
-        async function confirmTilePlacement() {
+        function confirmTilePlacement() {
             if (!isMyTurn() || state.phase !== 'place_tile' || !previewCoord) return;
-            const { x, y } = previewCoord;
+            var x = previewCoord.x;
+            var y = previewCoord.y;
             if (!canPlaceTileAt(x, y, state.currentTileId, state.currentRotation)) {
                 showToast('Brickan passar inte i den riktningen – rotera den!', 'warn');
                 return;
             }
 
             state.board[coordKey(x, y)] = {
-                x, y,
+                x: x, y: y,
                 typeId: state.currentTileId,
                 rotation: state.currentRotation,
                 meeple: null
             };
-            state.lastPlacedCoord = { x, y };
+            state.lastPlacedCoord = { x: x, y: y };
             previewCoord = null;
             playSound('place');
 
@@ -1301,15 +1373,16 @@
             if (meepleSpots.length > 0) {
                 state.phase = 'place_meeple';
                 updateHUD();
-                if (appMode === 'MOBILE') await pushStateToFirestore();
+                if (appMode === 'MOBILE') pushStateToFirestore();
             } else {
-                await finishTurn();
+                finishTurn();
             }
         }
 
-        async function placeMeepleAtSpot(spot) {
+        function placeMeepleAtSpot(spot) {
             if (!isMyTurn() || state.phase !== 'place_meeple' || !state.lastPlacedCoord) return;
-            const { x, y } = state.lastPlacedCoord;
+            var x = state.lastPlacedCoord.x;
+            var y = state.lastPlacedCoord.y;
             const tile = state.board[coordKey(x, y)];
             const player = state.players[state.currentPlayerIdx];
             if (!tile || !player || player.meeples <= 0) return;
@@ -1321,15 +1394,15 @@
             };
             player.meeples--;
             playSound('meeple');
-            await finishTurn();
+            finishTurn();
         }
 
-        async function skipMeeple() {
+        function skipMeeple() {
             if (!isMyTurn() || state.phase !== 'place_meeple') return;
-            await finishTurn();
+            finishTurn();
         }
 
-        async function finishTurn() {
+        function finishTurn() {
             if (state.lastPlacedCoord) {
                 scoreCompletedFeaturesAround(state.lastPlacedCoord.x, state.lastPlacedCoord.y);
             }
@@ -1345,7 +1418,7 @@
                 state.currentTileId = null;
                 state.phase = 'finished';
                 playSound('win');
-                if (appMode === 'MOBILE') await pushStateToFirestore();
+                if (appMode === 'MOBILE') pushStateToFirestore();
                 updateHUD();
                 showGameOverModal();
                 return;
@@ -1361,7 +1434,7 @@
             updateHUD();
 
             if (appMode === 'MOBILE') {
-                await pushStateToFirestore();
+                pushStateToFirestore();
             }
         }
 
@@ -1375,27 +1448,25 @@
             return code;
         }
 
-        async function pushStateToFirestore() {
-            if (!roomCode || !window.SveaFirebase) return;
-            try {
-                await window.SveaFirebase.updateRoom(roomCode, {
-                    status: state.status,
-                    players: state.players,
-                    boardJson: JSON.stringify(state.board),
-                    deck: state.deck,
-                    currentPlayerIdx: state.currentPlayerIdx,
-                    currentTileId: state.currentTileId,
-                    currentRotation: state.currentRotation,
-                    phase: state.phase,
-                    lastPlacedCoord: state.lastPlacedCoord,
-                    scoreLog: state.scoreLog,
-                    lastEventId: state.lastEventId,
-                    updatedAt: Date.now()
-                });
-            } catch (err) {
+        function pushStateToFirestore() {
+            if (!roomCode || !window.SveaFirebase) return Promise.resolve();
+            return window.SveaFirebase.updateRoom(roomCode, {
+                status: state.status,
+                players: state.players,
+                boardJson: JSON.stringify(state.board),
+                deck: state.deck,
+                currentPlayerIdx: state.currentPlayerIdx,
+                currentTileId: state.currentTileId,
+                currentRotation: state.currentRotation,
+                phase: state.phase,
+                lastPlacedCoord: state.lastPlacedCoord,
+                scoreLog: state.scoreLog,
+                lastEventId: state.lastEventId,
+                updatedAt: Date.now()
+            }).catch(function (err) {
                 console.error('Kunde inte spara drag till Firestore:', err);
                 showToast('Kunde inte synka med servern. Kontrollera anslutningen.', 'error');
-            }
+            });
         }
 
         function applyRemoteRoomData(data) {
@@ -1404,6 +1475,7 @@
             const prevStatus = state.status;
             const prevTileCount = Object.keys(state.board || {}).length;
 
+            if (data.deckSize) selectedDeckSize = data.deckSize;
             state.status = data.status || 'lobby';
             state.players = data.players || [];
             state.board = data.boardJson ? JSON.parse(data.boardJson) : {};
@@ -1480,21 +1552,20 @@
             }
         }
 
-        async function createTVRoom() {
+        function createTVRoom() {
             const errEl = document.getElementById('tvErrorMsg');
             const btn = document.getElementById('btnCreateRoom');
             errEl.classList.add('hidden');
             btn.disabled = true;
             btn.textContent = 'Skapar rum...';
 
-            try {
-                await window.SveaFirebase.ensureReady();
+            window.SveaFirebase.ensureReady().then(function () {
                 const code = generateRoomCode();
                 roomCode = code;
                 appMode = 'TV';
                 cam.autoZoom = true;
 
-                await window.SveaFirebase.createRoom(code, {
+                return window.SveaFirebase.createRoom(code, {
                     status: 'lobby',
                     deckSize: selectedDeckSize,
                     players: [],
@@ -1508,8 +1579,8 @@
                     scoreLog: [],
                     lastEventId: 0,
                     createdAt: Date.now()
-                });
-
+                }).then(function () { return code; });
+            }).then(function (code) {
                 document.getElementById('startModal').classList.add('hidden');
                 document.getElementById('tvLobbyModal').classList.remove('hidden');
                 document.getElementById('tvLobbyCode').textContent = code;
@@ -1518,27 +1589,26 @@
                 if (roomUnsubscribe) roomUnsubscribe();
                 roomUnsubscribe = window.SveaFirebase.subscribeRoom(
                     code,
-                    (data) => applyRemoteRoomData(data),
-                    () => showToast('Anslutningsfel mot Firestore', 'error')
+                    function (data) { applyRemoteRoomData(data); },
+                    function () { showToast('Anslutningsfel mot Firestore', 'error'); }
                 );
-            } catch (err) {
-                errEl.textContent = err.message || 'Kunde inte ansluta till Firebase.';
+            }).catch(function (err) {
+                errEl.textContent = (err && err.message) ? err.message : 'Kunde inte ansluta till Firebase.';
                 errEl.classList.remove('hidden');
-            } finally {
+            }).then(function () {
                 btn.disabled = false;
                 btn.textContent = 'Skapa TV-rum';
-            }
+            });
         }
 
         function renderTVQRCode(code) {
             const container = document.getElementById('tvQrContainer');
             container.innerHTML = '';
-            const url = new URL(window.location.href);
-            url.searchParams.set('room', code);
+            const joinUrl = buildRoomUrl(code);
             try {
                 if (typeof QRCode !== 'undefined') {
                     new QRCode(container, {
-                        text: url.toString(),
+                        text: joinUrl,
                         width: 150,
                         height: 150,
                         colorDark: '#0f172a',
@@ -1562,7 +1632,7 @@
                 return;
             }
 
-            list.innerHTML = state.players.map(p => {
+            list.innerHTML = state.players.map(function (p) {
                 const col = PLAYER_COLORS[p.colorIdx];
                 return `
                     <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5">
@@ -1578,13 +1648,20 @@
             startBtn.disabled = state.players.length < 1;
         }
 
-        async function startTVGame() {
+        function startTVGame() {
             if (appMode !== 'TV' || !roomCode || state.players.length < 1) return;
             startNewGameState(state.players, selectedDeckSize);
-            await pushStateToFirestore();
+            pushStateToFirestore();
         }
 
-        async function joinMobileRoom() {
+        /* Låter mobilspelare starta TV-spelet direkt från soffan utan TV-fjärrkontroll */
+        function startGameFromMobile() {
+            if (appMode !== 'MOBILE' || !roomCode || state.players.length < 1) return;
+            startNewGameState(state.players, selectedDeckSize);
+            pushStateToFirestore();
+        }
+
+        function joinMobileRoom() {
             const nameInput = document.getElementById('mobileNameInput');
             const codeInput = document.getElementById('mobileRoomInput');
             const errEl = document.getElementById('mobileErrorMsg');
@@ -1608,11 +1685,11 @@
             btn.disabled = true;
             btn.textContent = 'Ansluter...';
 
-            try {
-                await window.SveaFirebase.ensureReady();
-                const roomData = await window.SveaFirebase.getRoom(code);
+            window.SveaFirebase.ensureReady().then(function () {
+                return window.SveaFirebase.getRoom(code);
+            }).then(function (roomData) {
                 if (!roomData) {
-                    throw new Error(`Hittade inget rum med kod "${code}".`);
+                    throw new Error('Hittade inget rum med kod "' + code + '".');
                 }
                 if (roomData.status !== 'lobby') {
                     throw new Error('Spelet i det här rummet har redan startat.');
@@ -1627,15 +1704,18 @@
                 roomCode = code;
                 appMode = 'MOBILE';
                 cam.autoZoom = false; // Mobiler får fri zoom som standard
+                if (roomData.deckSize) selectedDeckSize = roomData.deckSize;
 
-                const alreadyIn = existingPlayers.find(p => p.id === uid);
-                const updatedPlayers = alreadyIn ? existingPlayers : [
-                    ...existingPlayers,
-                    { id: uid, name, colorIdx: existingPlayers.length % PLAYER_COLORS.length, score: 0, meeples: 7 }
-                ];
+                var alreadyIn = false;
+                for (var i = 0; i < existingPlayers.length; i++) {
+                    if (existingPlayers[i].id === uid) { alreadyIn = true; break; }
+                }
+                const updatedPlayers = alreadyIn ? existingPlayers : existingPlayers.concat([
+                    { id: uid, name: name, colorIdx: existingPlayers.length % PLAYER_COLORS.length, score: 0, meeples: 7 }
+                ]);
 
-                await window.SveaFirebase.updateRoom(code, { players: updatedPlayers });
-
+                return window.SveaFirebase.updateRoom(code, { players: updatedPlayers });
+            }).then(function () {
                 document.getElementById('startModal').classList.add('hidden');
                 document.getElementById('mobileWaitModal').classList.remove('hidden');
                 document.getElementById('mobileWaitCode').textContent = code;
@@ -1643,50 +1723,38 @@
                 if (roomUnsubscribe) roomUnsubscribe();
                 roomUnsubscribe = window.SveaFirebase.subscribeRoom(
                     code,
-                    (data) => applyRemoteRoomData(data),
-                    () => showToast('Anslutningsfel mot Firestore', 'error')
+                    function (data) { applyRemoteRoomData(data); },
+                    function () { showToast('Anslutningsfel mot Firestore', 'error'); }
                 );
-            } catch (err) {
-                errEl.textContent = err.message || 'Kunde inte gå med i rummet.';
+            }).catch(function (err) {
+                errEl.textContent = (err && err.message) ? err.message : 'Kunde inte gå med i rummet.';
                 errEl.classList.remove('hidden');
-            } finally {
+            }).then(function () {
                 btn.disabled = false;
                 btn.textContent = 'Gå med i rum';
-            }
+            });
         }
 
         function renderMobileWaitRoom() {
             const list = document.getElementById('mobileWaitPlayers');
-            list.innerHTML = state.players.map(p => {
+            const startBtn = document.getElementById('btnMobileStartGame');
+            if (!list) return;
+
+            list.innerHTML = state.players.map(function (p) {
                 const col = PLAYER_COLORS[p.colorIdx];
                 const isMe = p.id === myPlayerId;
                 return `
                     <div class="flex items-center justify-between bg-slate-800/80 border ${isMe ? 'border-amber-400/70' : 'border-slate-700'} rounded-xl px-3.5 py-2">
                         <div class="flex items-center gap-2.5">
-                            <span class="w-3.5 h-3.5 rounded-full" style="background:${col.hex}"></span>
-                            <span class="font-semibold text-white text-sm">${escapeHtml(p.name)} ${isMe ? '(Du)' : ''}</span>
+                            <span class="w-3.5 h-3.5 rounded-full shadow" style="background:${col.hex}"></span>
+                            <span class="font-bold text-sm text-white">${escapeHtml(p.name)}${isMe ? ' (Du)' : ''}</span>
                         </div>
-                        <span class="text-xs text-emerald-400">Ansluten</span>
+                        <span class="text-xs font-semibold text-emerald-400">Redo ✓</span>
                     </div>
                 `;
             }).join('');
-        }
 
-        function copyRoomJoinLink() {
-            if (!roomCode) return;
-            const url = new URL(window.location.href);
-            url.searchParams.set('room', roomCode);
-            const tmp = document.createElement('textarea');
-            tmp.value = url.toString();
-            document.body.appendChild(tmp);
-            tmp.select();
-            try {
-                document.execCommand('copy');
-                showToast(`Länk kopierad! Rumskod: ${roomCode}`, 'info');
-            } catch (e) {
-                showToast(`Rumskod: ${roomCode}`, 'info');
-            }
-            document.body.removeChild(tmp);
+            if (startBtn) startBtn.disabled = state.players.length < 1;
         }
 
         function leaveRoomToMenu() {
@@ -1697,6 +1765,7 @@
             roomCode = null;
             myPlayerId = null;
             state.status = 'menu';
+
             document.getElementById('tvLobbyModal').classList.add('hidden');
             document.getElementById('mobileWaitModal').classList.add('hidden');
             document.getElementById('topHud').classList.add('hidden');
@@ -1706,19 +1775,38 @@
             document.getElementById('startModal').classList.remove('hidden');
         }
 
+        function copyRoomJoinLink() {
+            if (!roomCode) return;
+            const joinUrl = buildRoomUrl(roomCode);
+            const tmp = document.createElement('textarea');
+            tmp.value = joinUrl;
+            document.body.appendChild(tmp);
+            tmp.select();
+            try {
+                document.execCommand('copy');
+                showToast('Länk kopierad! Rumskod: ' + roomCode, 'info');
+            } catch (e) {
+                showToast('Rumskod: ' + roomCode, 'info');
+            }
+            document.body.removeChild(tmp);
+        }
+
         /* =====================================================================
-           8. STARTMENY, LOKALT SPEL & UI-UPPDATERINGAR
+           8. STARTMENY, HUD & MODALER
            ===================================================================== */
         function switchStartTab(tab) {
-            ['TV', 'MOBILE', 'LOCAL'].forEach(t => {
-                const btn = document.getElementById(`tabBtn${t}`);
-                const panel = document.getElementById(`tabPanel${t}`);
+            const tabs = ['TV', 'MOBILE', 'LOCAL'];
+            tabs.forEach(function (t) {
+                const btn = document.getElementById('tabBtn' + t);
+                const panel = document.getElementById('tabPanel' + t);
                 const active = t === tab;
-                panel.classList.toggle('hidden', !active);
-                if (active) {
-                    btn.className = 'game-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold bg-amber-500 text-slate-950 shadow';
-                } else {
-                    btn.className = 'game-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold text-slate-300 hover:text-white';
+                if (btn) {
+                    btn.className = active
+                        ? 'game-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold bg-amber-500 text-slate-950 shadow'
+                        : 'game-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold text-slate-300 hover:text-white';
+                }
+                if (panel) {
+                    panel.classList.toggle('hidden', !active);
                 }
             });
         }
@@ -1729,9 +1817,9 @@
                 ['modeQuick', 'modeFull'],
                 ['tvModeQuick', 'tvModeFull']
             ];
-            pairs.forEach(([qId, fId]) => {
-                const q = document.getElementById(qId);
-                const f = document.getElementById(fId);
+            pairs.forEach(function (pair) {
+                const q = document.getElementById(pair[0]);
+                const f = document.getElementById(pair[1]);
                 if (!q || !f) return;
                 const isQuick = size === 36;
                 q.className = isQuick
@@ -1746,8 +1834,10 @@
         function changePlayerCount(delta) {
             const next = Math.min(5, Math.max(2, setupPlayers.length + delta));
             while (setupPlayers.length < next) {
-                const idx = setupPlayers.length;
-                setupPlayers.push({ name: `Spelare ${idx + 1}`, colorIdx: idx });
+                setupPlayers.push({
+                    name: 'Spelare ' + (setupPlayers.length + 1),
+                    colorIdx: setupPlayers.length % PLAYER_COLORS.length
+                });
             }
             while (setupPlayers.length > next) {
                 setupPlayers.pop();
@@ -1817,7 +1907,7 @@
         }
 
         function showGameOverModal() {
-            const sorted = [...state.players].sort((a, b) => b.score - a.score);
+            const sorted = state.players.slice().sort((a, b) => b.score - a.score);
             const topScore = sorted[0] ? sorted[0].score : 0;
             const winners = sorted.filter(p => p.score === topScore);
             document.getElementById('winnerText').textContent = winners.length > 1
@@ -1952,8 +2042,8 @@
                 instr.textContent = 'Tryck på en gul cirkel för följeslagare eller hoppa över';
             }
         }
-
-        function showToast(msg, type = 'info') {
+        function showToast(msg, type) {
+            type = type || 'info';
             const container = document.getElementById('toastContainer');
             const el = document.createElement('div');
             const colors = type === 'error'
@@ -1983,8 +2073,8 @@
             if (keys.length === 0) return;
 
             let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-            for (const k of keys) {
-                const t = state.board[k];
+            for (var ki = 0; ki < keys.length; ki++) {
+                const t = state.board[keys[ki]];
                 if (t.x < minX) minX = t.x;
                 if (t.x > maxX) maxX = t.x;
                 if (t.y < minY) minY = t.y;
@@ -2107,7 +2197,7 @@
                 return;
             }
             if (group.length === 2) {
-                const s = [...group].sort((a, b) => a - b);
+                const s = group.slice().sort((a, b) => a - b);
                 // Motsatta sidor (bro)
                 if (s[0] === 1 && s[1] === 3) {
                     c.moveTo(-half, -half);
@@ -2148,7 +2238,10 @@
             }
             if (group.length === 3) {
                 // Saknad sida
-                const missing = [0, 1, 2, 3].find(d => !group.includes(d));
+                var missing = 0;
+                for (var md = 0; md < 4; md++) {
+                    if (group.indexOf(md) === -1) { missing = md; break; }
+                }
                 if (missing === 2) {
                     c.moveTo(-half, -half); c.lineTo(half, -half); c.lineTo(half, half);
                     c.quadraticCurveTo(0, half * 0.25, -half, half);
@@ -2531,7 +2624,7 @@
                 if (move) {
                     previewCoord = { x: gx, y: gy };
                     // Rotera automatiskt till första giltiga riktning om nuvarande inte passar
-                    if (!move.rotations.includes(state.currentRotation)) {
+                    if (move.rotations.indexOf(state.currentRotation) === -1) {
                         state.currentRotation = move.rotations[0];
                     }
                     playSound('rotate');
@@ -2540,7 +2633,8 @@
             } else if (state.phase === 'place_meeple' && state.lastPlacedCoord) {
                 const bx = state.lastPlacedCoord.x * TILE_SIZE;
                 const by = state.lastPlacedCoord.y * TILE_SIZE;
-                for (const spot of meepleSpots) {
+                for (var si = 0; si < meepleSpots.length; si++) {
+                    var spot = meepleSpots[si];
                     const sx = bx + spot.rx * TILE_SIZE;
                     const sy = by + spot.ry * TILE_SIZE;
                     if (Math.hypot(world.x - sx, world.y - sy) <= 26) {
@@ -2593,7 +2687,8 @@
 
         // Touch (panorering, klick & pinch-zoom)
         canvas.addEventListener('touchstart', (e) => {
-            for (const t of e.changedTouches) {
+            for (var i = 0; i < e.changedTouches.length; i++) {
+                var t = e.changedTouches[i];
                 activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
             }
             if (activeTouches.size === 1) {
@@ -2603,7 +2698,7 @@
                 lastPointer = { x: t.clientX, y: t.clientY };
                 lastPinchDist = null;
             } else if (activeTouches.size === 2) {
-                const pts = [...activeTouches.values()];
+                const pts = mapValuesToArray(activeTouches);
                 lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
                 dragMoved = true;
             }
@@ -2611,7 +2706,8 @@
 
         canvas.addEventListener('touchmove', (e) => {
             e.preventDefault();
-            for (const t of e.changedTouches) {
+            for (var i = 0; i < e.changedTouches.length; i++) {
+                var t = e.changedTouches[i];
                 if (activeTouches.has(t.identifier)) {
                     activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
                 }
@@ -2631,7 +2727,7 @@
                     lastPointer = { x: t.clientX, y: t.clientY };
                 }
             } else if (activeTouches.size === 2) {
-                const pts = [...activeTouches.values()];
+                const pts = mapValuesToArray(activeTouches);
                 const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
                 if (lastPinchDist && dist > 10) {
                     if (cam.autoZoom) {
@@ -2646,7 +2742,8 @@
         }, { passive: false });
 
         canvas.addEventListener('touchend', (e) => {
-            for (const t of e.changedTouches) {
+            for (var i = 0; i < e.changedTouches.length; i++) {
+                var t = e.changedTouches[i];
                 if (activeTouches.size === 1 && !dragMoved) {
                     handleBoardClick(t.clientX, t.clientY);
                 }
@@ -2678,11 +2775,16 @@
             selectDeckSize(72);
 
             // Om spelaren skannat en QR-kod (?room=XXXX), öppna Mobil-fliken och fyll i koden
-            const params = new URLSearchParams(window.location.search);
-            const urlRoom = params.get('room');
+            const urlRoom = getQueryParam('room');
+            const forceTV = getQueryParam('tv') === '1';
+
             if (urlRoom && /^[A-Za-z]{4}$/.test(urlRoom)) {
                 switchStartTab('MOBILE');
                 document.getElementById('mobileRoomInput').value = urlRoom.toUpperCase();
+            } else if (forceTV || isSmartTV()) {
+                // Känner av Smart TV (eller ?tv=1) och skapar automatiskt ett TV-rum direkt!
+                switchStartTab('TV');
+                setTimeout(function () { createTVRoom(); }, 250);
             }
 
             requestAnimationFrame(renderLoop);
