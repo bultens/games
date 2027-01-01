@@ -450,7 +450,7 @@
                     </svg>
                 </div>
                 <h1 class="font-medieval text-3xl sm:text-4xl font-extrabold text-amber-300 tracking-wide">Svea Rike</h1>
-                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v1.7</span></p>
+                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v1.9</span></p>
             </div>
 
             <!-- Lägesväljare (Flikar) -->
@@ -509,6 +509,12 @@
 
                 <p id="mobileErrorMsg" class="hidden text-xs text-rose-400 font-semibold text-center"></p>
 
+                <!-- Återanslutningsväljare (visas om spelet redan pågår och spelaren vill hoppa in igen) -->
+                <div id="mobileReconnectBox" class="hidden bg-slate-900/80 border border-amber-400/40 rounded-2xl p-3.5 space-y-2">
+                    <p class="text-xs font-bold text-amber-300 text-center">Spelet pågår redan – tryck på ditt namn för att återansluta:</p>
+                    <div id="mobileReconnectList" class="space-y-1.5"></div>
+                </div>
+
                 <button id="btnJoinRoom" onclick="joinMobileRoom()" class="game-btn w-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600 text-slate-950 font-extrabold text-base py-3.5 rounded-2xl shadow-xl">
                     Gå med i rum
                 </button>
@@ -561,21 +567,21 @@
 
     <!-- TV-LOBBYMODAL: Visar rumskod, QR-kod & anslutna spelare -->
     <div id="tvLobbyModal" class="hidden tv-modal-overlay fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
-        <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto custom-scroll border-amber-400/50">
+        <div class="glass-panel rounded-3xl max-w-3xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto custom-scroll border-amber-400/50">
             <div class="flex items-center justify-between mb-5">
                 <div>
-                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v1.7</span></span>
+                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v1.9</span></span>
                     <h2 class="font-medieval text-2xl sm:text-3xl font-extrabold text-white">Anslut med mobilerna</h2>
                 </div>
                 <button onclick="leaveRoomToMenu()" class="game-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-rose-400 text-xs font-semibold">Avbryt</button>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 items-center mb-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center mb-6">
                 <!-- Vänster: Rumskod & QR -->
                 <div class="bg-slate-900/80 border border-amber-400/30 rounded-2xl p-5 flex flex-col items-center text-center">
                     <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Rumskod</span>
                     <div id="tvLobbyCode" class="font-mono text-5xl font-extrabold tracking-[0.25em] text-amber-300 my-2 pl-2">----</div>
-                    <div id="tvQrContainer" class="bg-white p-2.5 rounded-xl my-2 shadow-inner"></div>
+                    <div id="tvQrContainer" class="bg-white p-4 rounded-2xl my-2 shadow-lg" style="background:#ffffff; padding:16px; display:inline-block;"></div>
                     <p id="tvQrHint" class="text-[11px] text-slate-400 mt-1">Skanna med mobilen eller skriv in koden</p>
                     <button onclick="copyRoomJoinLink()" class="game-btn mt-3 px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-amber-200">
                         📋 Kopiera länk / kod
@@ -1818,15 +1824,20 @@
             var container = document.getElementById('tvQrContainer');
             container.innerHTML = '';
             var joinUrl = buildRoomUrl(code);
+            var qrSize = window.innerWidth >= 900 ? 260 : 210;
             try {
                 if (typeof QRCode !== 'undefined') {
-                    new QRCode(container, {
+                    var opts = {
                         text: joinUrl,
-                        width: 150,
-                        height: 150,
-                        colorDark: '#0f172a',
+                        width: qrSize,
+                        height: qrSize,
+                        colorDark: '#000000',
                         colorLight: '#ffffff'
-                    });
+                    };
+                    if (QRCode.CorrectLevel && QRCode.CorrectLevel.M !== undefined) {
+                        opts.correctLevel = QRCode.CorrectLevel.M;
+                    }
+                    new QRCode(container, opts);
                 }
             } catch (e) {
                 container.textContent = code;
@@ -1882,21 +1893,66 @@
             pushStateToFirestore();
         }
 
-        function joinMobileRoom() {
+        function setRoomUrlParam(code) {
+            try {
+                if (window.history && typeof window.history.replaceState === 'function') {
+                    var nextUrl = code ? buildRoomUrl(code) : window.location.href.split('?')[0].split('#')[0];
+                    window.history.replaceState(null, '', nextUrl);
+                }
+            } catch (e) {}
+        }
+
+        function renderMobileReconnectPicker(players) {
+            var box = document.getElementById('mobileReconnectBox');
+            var list = document.getElementById('mobileReconnectList');
+            if (!box || !list) return;
+            list.innerHTML = players.map(function (p) {
+                var col = PLAYER_COLORS[p.colorIdx] || PLAYER_COLORS[0];
+                var safeId = String(p.id).replace(/'/g, "\\'");
+                return '<button onclick="joinMobileRoom(\'' + safeId + '\')" class="game-btn w-full flex items-center justify-between bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl px-3.5 py-2.5 text-left">' +
+                    '<div class="flex items-center gap-2.5">' +
+                    '<span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:' + col.hex + '"></span>' +
+                    '<span class="font-bold text-sm text-white">' + escapeHtml(p.name) + '</span>' +
+                    '</div>' +
+                    '<span class="text-xs font-bold text-amber-300">Återanslut →</span>' +
+                    '</button>';
+            }).join('');
+            box.classList.remove('hidden');
+        }
+
+        function findExistingPlayer(players, uid, name, forcedPlayerId) {
+            var i;
+            if (forcedPlayerId) {
+                for (i = 0; i < players.length; i++) {
+                    if (players[i].id === forcedPlayerId) return players[i];
+                }
+            }
+            if (uid) {
+                for (i = 0; i < players.length; i++) {
+                    if (players[i].id === uid) return players[i];
+                }
+            }
+            if (name) {
+                var lower = name.toLowerCase();
+                for (i = 0; i < players.length; i++) {
+                    if (players[i].name && players[i].name.toLowerCase() === lower) return players[i];
+                }
+            }
+            return null;
+        }
+
+        function joinMobileRoom(forcedPlayerId) {
             var nameInput = document.getElementById('mobileNameInput');
             var codeInput = document.getElementById('mobileRoomInput');
             var errEl = document.getElementById('mobileErrorMsg');
+            var reconnectBox = document.getElementById('mobileReconnectBox');
             var btn = document.getElementById('btnJoinRoom');
 
             var name = nameInput.value.trim();
             var code = codeInput.value.trim().toUpperCase();
             errEl.classList.add('hidden');
+            if (reconnectBox) reconnectBox.classList.add('hidden');
 
-            if (!name) {
-                errEl.textContent = 'Skriv in ditt namn först.';
-                errEl.classList.remove('hidden');
-                return;
-            }
             if (code.length !== 4) {
                 errEl.textContent = 'Rumskoden måste vara 4 bokstäver.';
                 errEl.classList.remove('hidden');
@@ -1906,41 +1962,85 @@
             btn.disabled = true;
             btn.textContent = 'Ansluter...';
 
+            var joinedPlayerName = name;
+            var isReconnecting = false;
+            var targetStatus = 'lobby';
+
             window.SveaFirebase.ensureReady().then(function () {
                 return window.SveaFirebase.getRoom(code);
             }).then(function (roomData) {
                 if (!roomData) {
                     throw new Error('Hittade inget rum med kod "' + code + '".');
                 }
-                if (roomData.status !== 'lobby') {
+                var existingPlayers = roomData.players || [];
+                var uid = window.SveaFirebase.getUserId() || ('p_' + Math.random().toString(36).slice(2, 9));
+                var matched = findExistingPlayer(existingPlayers, uid, name, forcedPlayerId);
+                targetStatus = roomData.status || 'lobby';
+
+                if (targetStatus !== 'lobby') {
+                    // Spelet pågår redan eller är avslutat -> tillåt återanslutning!
+                    if (matched) {
+                        myPlayerId = matched.id;
+                        joinedPlayerName = matched.name;
+                        isReconnecting = true;
+                        roomCode = code;
+                        appMode = 'MOBILE';
+                        cam.autoZoom = false;
+                        if (roomData.deckSize) selectedDeckSize = roomData.deckSize;
+                        return roomData;
+                    }
+                    if (existingPlayers.length > 0) {
+                        renderMobileReconnectPicker(existingPlayers);
+                        return null;
+                    }
                     throw new Error('Spelet i det här rummet har redan startat.');
                 }
-                var existingPlayers = roomData.players || [];
+
+                // Rummet är fortfarande i lobbyn
+                if (matched) {
+                    myPlayerId = matched.id;
+                    joinedPlayerName = matched.name;
+                    isReconnecting = true;
+                    roomCode = code;
+                    appMode = 'MOBILE';
+                    cam.autoZoom = false;
+                    if (roomData.deckSize) selectedDeckSize = roomData.deckSize;
+                    return roomData;
+                }
+
+                if (!name) {
+                    throw new Error('Skriv in ditt namn först.');
+                }
                 if (existingPlayers.length >= 5) {
                     throw new Error('Rummet är fullt (max 5 spelare).');
                 }
 
-                var uid = window.SveaFirebase.getUserId() || ('p_' + Math.random().toString(36).slice(2, 9));
                 myPlayerId = uid;
                 roomCode = code;
                 appMode = 'MOBILE';
                 cam.autoZoom = false;
                 if (roomData.deckSize) selectedDeckSize = roomData.deckSize;
 
-                var alreadyIn = false;
-                for (var i = 0; i < existingPlayers.length; i++) {
-                    if (existingPlayers[i].id === uid) { alreadyIn = true; break; }
-                }
-                var updatedPlayers = alreadyIn ? existingPlayers : existingPlayers.concat([
+                var updatedPlayers = existingPlayers.concat([
                     { id: uid, name: name, colorIdx: existingPlayers.length % PLAYER_COLORS.length, score: 0, meeples: 7 }
                 ]);
                 var hostId = roomData.hostPlayerId || (updatedPlayers.length > 0 ? updatedPlayers[0].id : uid);
 
-                return window.SveaFirebase.updateRoom(code, { players: updatedPlayers, hostPlayerId: hostId });
-            }).then(function () {
+                return window.SveaFirebase.updateRoom(code, { players: updatedPlayers, hostPlayerId: hostId }).then(function () {
+                    return roomData;
+                });
+            }).then(function (roomData) {
+                if (!roomData) return; // Väntar på val i återanslutningslistan
+
+                setRoomUrlParam(code);
                 document.getElementById('startModal').classList.add('hidden');
-                document.getElementById('mobileWaitModal').classList.remove('hidden');
-                document.getElementById('mobileWaitCode').textContent = code;
+                if (targetStatus === 'lobby') {
+                    document.getElementById('mobileWaitModal').classList.remove('hidden');
+                    document.getElementById('mobileWaitCode').textContent = code;
+                }
+                if (isReconnecting) {
+                    showToast('Återansluten som ' + joinedPlayerName + '!', 'info');
+                }
 
                 if (roomUnsubscribe) roomUnsubscribe();
                 roomUnsubscribe = window.SveaFirebase.subscribeRoom(
@@ -1955,6 +2055,39 @@
                 btn.disabled = false;
                 btn.textContent = 'Gå med i rum';
             });
+        }
+
+        function tryAutoReconnect(code) {
+            if (!window.SveaFirebase) return;
+            window.SveaFirebase.ensureReady().then(function () {
+                var uid = window.SveaFirebase.getUserId();
+                if (!uid) return null;
+                return window.SveaFirebase.getRoom(code).then(function (roomData) {
+                    if (!roomData || !roomData.players) return;
+                    for (var i = 0; i < roomData.players.length; i++) {
+                        if (roomData.players[i].id === uid) {
+                            joinMobileRoom(uid);
+                            return;
+                        }
+                    }
+                });
+            })['catch'](function () {});
+        }
+
+        function startLocalGame() {
+            if (roomUnsubscribe) {
+                roomUnsubscribe();
+                roomUnsubscribe = null;
+            }
+            roomCode = null;
+            myPlayerId = null;
+            appMode = 'LOCAL';
+            cam.autoZoom = true;
+            startNewGameState(setupPlayers, selectedDeckSize);
+            document.getElementById('startModal').classList.add('hidden');
+            showGameUI();
+            updateAutoZoomTarget();
+            updateHUD();
         }
 
         function renderMobileWaitRoom() {
@@ -2037,6 +2170,7 @@
             roomCode = null;
             myPlayerId = null;
             state.status = 'menu';
+            setRoomUrlParam(null);
 
             document.getElementById('tvLobbyModal').classList.add('hidden');
             document.getElementById('mobileWaitModal').classList.add('hidden');
@@ -3075,9 +3209,11 @@
             var forceMenu = getQueryParam('menu') === '1';
 
             if (urlRoom && /^[A-Za-z]{4}$/.test(urlRoom)) {
-                // Öppnad via QR-kod eller delad rumslänk -> Mobil-fliken direkt
+                // Öppnad via QR-kod, delad länk eller omladdning -> Mobil-fliken + försök återansluta
+                var cleanCode = urlRoom.toUpperCase();
                 switchStartTab('MOBILE');
-                document.getElementById('mobileRoomInput').value = urlRoom.toUpperCase();
+                document.getElementById('mobileRoomInput').value = cleanCode;
+                tryAutoReconnect(cleanCode);
             } else if (!forceMenu && (forceTV || isSmartTV() || !isMobileDevice())) {
                 // Smart TV eller stor skärm -> Skapa TV-rum direkt och visa QR-koden!
                 switchStartTab('TV');
