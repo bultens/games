@@ -639,7 +639,9 @@
        ========================================================= -->
   <div id="view-loading" class="w-full h-full flex-center flex-col p-6 text-center">
     <div style="font-size: 46px; font-weight: 900; color: #facc15; letter-spacing: 2px;">ETT KVAR!</div>
+    <div class="text-xs text-gray-500 mt-1">v1.3 (Smart TV)</div>
     <div id="loading-status" class="mt-3 text-lg text-gray-300">Startar spelet...</div>
+    <div id="loading-debug" class="hidden-view mt-4 p-3 rounded-xl text-left text-xs max-w-xl w-full" style="background-color: rgba(15,23,42,0.9); border: 1px solid #475569; color: #cbd5e1; font-family: monospace; white-space: pre-wrap; word-break: break-word;"></div>
     <div id="loading-actions" class="hidden-view mt-5 flex" style="gap: 12px;">
       <button id="btn-retry-init" class="btn-primary px-5 py-2.5 text-sm">Försök igen</button>
     </div>
@@ -1006,7 +1008,47 @@
        SPELMOTOR (100 % REN ES5 JAVASCRIPT)
        ========================================================= -->
   <script>
-    /* --- 1. DOLD FELRUTA FÖR SMART TV --- */
+    /* --- 1. DOLD FELRUTA & LOGGNING FÖR SMART TV --- */
+    var debugLogs = [];
+
+    function pushDebugLog(prefix, args) {
+      try {
+        var parts = [];
+        for (var i = 0; i < args.length; i++) {
+          var a = args[i];
+          if (a && typeof a === 'object' && a.message) {
+            parts.push(a.message);
+          } else {
+            parts.push(String(a));
+          }
+        }
+        var line = prefix + ': ' + parts.join(' ');
+        if (line.indexOf('vc_request_action') !== -1) return;
+        debugLogs.push(line);
+        if (debugLogs.length > 8) {
+          debugLogs.shift();
+        }
+      } catch (e) {}
+    }
+
+    /* Fånga upp Firebase-varningar/fel så vi kan visa dem på TV vid timeout */
+    if (window.console) {
+      var origWarn = window.console.warn;
+      var origError = window.console.error;
+      window.console.warn = function() {
+        pushDebugLog('WARN', arguments);
+        if (origWarn && origWarn.apply) {
+          try { origWarn.apply(window.console, arguments); } catch (e) {}
+        }
+      };
+      window.console.error = function() {
+        pushDebugLog('ERR', arguments);
+        if (origError && origError.apply) {
+          try { origError.apply(window.console, arguments); } catch (e) {}
+        }
+      };
+    }
+
     function showTvError(text) {
       var box = document.getElementById('tv-error-box');
       if (box) {
@@ -1076,6 +1118,15 @@
         el.innerHTML = isError
           ? '<span style="color:#fca5a5;">' + escapeHtml(msg) + '</span>'
           : escapeHtml(msg);
+      }
+      var dbgEl = $('loading-debug');
+      if (dbgEl) {
+        if (isError && debugLogs.length > 0) {
+          dbgEl.innerHTML = escapeHtml(debugLogs.join('\n'));
+          setVisible(dbgEl, true);
+        } else {
+          setVisible(dbgEl, false);
+        }
       }
       setVisible($('loading-actions'), !!isError);
     }
@@ -3100,10 +3151,22 @@
           }
           auth = firebase.auth();
           db = firebase.firestore();
-          /* Smart TV-fix (Samsung Tizen / WebOS): tvinga Long Polling så Firestore inte hänger */
+          /* Smart TV-fix (Samsung Tizen / WebOS): stäng av fetch-strömmar och tvinga XHR Long Polling */
           try {
-            db.settings({ experimentalForceLongPolling: true });
-          } catch (settingsErr) {}
+            db.settings({
+              experimentalForceLongPolling: true,
+              useFetchStreams: false
+            });
+            debugLogs.push('INFO: Firestore settings (longPolling + noFetchStreams) OK');
+          } catch (settingsErr1) {
+            debugLogs.push('WARN: settings1: ' + (settingsErr1 && settingsErr1.message ? settingsErr1.message : String(settingsErr1)));
+            try {
+              db.settings({ experimentalForceLongPolling: true });
+              debugLogs.push('INFO: Firestore settings (longPolling) OK');
+            } catch (settingsErr2) {
+              debugLogs.push('WARN: settings2: ' + (settingsErr2 && settingsErr2.message ? settingsErr2.message : String(settingsErr2)));
+            }
+          }
         } catch (initErr) {
           setLoadingMessage('Firebase-fel: ' + initErr.message, true);
           return;
