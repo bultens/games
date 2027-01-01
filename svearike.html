@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="sv">8
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -407,7 +407,7 @@
                     </svg>
                 </div>
                 <h1 class="font-medieval text-3xl sm:text-4xl font-extrabold text-amber-300 tracking-wide">Svea Rike</h1>
-                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v2.4</span></p>
+                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v2.5</span></p>
             </div>
 
             <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-900/80 rounded-2xl border border-slate-700/80 mb-5">
@@ -485,7 +485,7 @@
         <div class="glass-panel tv-lobby-card rounded-3xl p-6 sm:p-8 max-h-[92vh] overflow-y-auto custom-scroll border-amber-400/50">
             <div class="flex items-center justify-between mb-5">
                 <div>
-                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v2.4</span></span>
+                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v2.5</span></span>
                     <h2 class="font-medieval text-2xl sm:text-3xl font-extrabold text-white">Anslut med mobilerna</h2>
                 </div>
                 <button onclick="leaveRoomToMenu()" class="game-btn px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-rose-400 text-xs font-semibold">Avbryt</button>
@@ -2666,20 +2666,43 @@
         }
 
         function drawMonasteryV17(c) {
-            // Klassisk v1.7-klosterdesign (ljus stenplan + mörkrött klosterkors)
-            c.fillStyle = '#dfd5c0';
-            c.fillRect(-24, -24, 48, 48);
-            c.strokeStyle = '#8b7d6b';
-            c.lineWidth = 2;
-            c.strokeRect(-24, -24, 48, 48);
+            // Rundad innergård (ES5/Smart TV-säker utan roundRect)
+            var x = -26, y = -26, w = 52, h = 52, r = 9;
+            c.beginPath();
+            c.moveTo(x + r, y);
+            c.lineTo(x + w - r, y);
+            c.quadraticCurveTo(x + w, y, x + w, y + r);
+            c.lineTo(x + w, y + h - r);
+            c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            c.lineTo(x + r, y + h);
+            c.quadraticCurveTo(x, y + h, x, y + h - r);
+            c.lineTo(x, y + r);
+            c.quadraticCurveTo(x, y, x + r, y);
+            c.closePath();
+            c.fillStyle = '#eae3da';
+            c.fill();
+            c.strokeStyle = '#7c6c5d';
+            c.lineWidth = 3;
+            c.stroke();
 
-            c.fillStyle = '#991b1b';
-            c.fillRect(-16, -7, 32, 14);
-            c.fillRect(-7, -16, 14, 32);
-            c.strokeStyle = '#450a0a';
-            c.lineWidth = 1.5;
-            c.strokeRect(-16, -7, 32, 14);
-            c.strokeRect(-7, -16, 14, 32);
+            // Röd huvudbyggnad
+            c.fillStyle = '#d9161c';
+            c.fillRect(-17, -6, 34, 19);
+            c.strokeStyle = '#590608';
+            c.lineWidth = 2.2;
+            c.strokeRect(-17, -6, 34, 19);
+
+            // Rött klocktorn ovanpå huvudbyggnaden
+            c.fillStyle = '#ed1c24';
+            c.fillRect(-7.5, -17, 15, 15);
+            c.strokeStyle = '#590608';
+            c.lineWidth = 2.2;
+            c.strokeRect(-7.5, -17, 15, 15);
+
+            // Gult kors på tornet
+            c.fillStyle = '#facc15';
+            c.fillRect(-1.5, -14.2, 3, 9.4);
+            c.fillRect(-4.2, -11.4, 8.4, 3);
         }
 
         function drawMeeple(c, x, y, colorObj, scale) {
