@@ -374,6 +374,30 @@
       box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
     }
 
+    /* Poängbricka över korten i Turnering: Poäng */
+    .ek-point-badge {
+      position: absolute;
+      top: -11px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background-color: #0f172a;
+      color: #facc15;
+      border: 1.5px solid #facc15;
+      font-size: 11px;
+      font-weight: 900;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+    }
+
+    .tv-seat.finished-seat {
+      border-color: #22c55e;
+      background-color: rgba(20, 83, 45, 0.45);
+      opacity: 0.92;
+    }
+
     /* Mobilvarning när annan spelare har 1 kort kvar */
     #mobile-one-left-bar {
       background-color: #dc2626;
@@ -679,6 +703,9 @@
             <span>Stapla +2/+4: <strong id="tv-setting-stack" style="color:#facc15;">På</strong></span>
             <span>Startar: <strong id="tv-setting-starter" style="color:#facc15;">🎲 Slump</strong></span>
           </div>
+          <div class="text-center text-sm text-gray-200 mb-2">
+            Läge: <strong id="tv-setting-mode" style="color:#facc15;">Parti</strong>
+          </div>
           <div id="tv-lobby-hint" class="text-center text-sm font-semibold py-2 rounded-lg" style="background-color: rgba(250,204,21,0.12); color: #fde047;">
             Första mobilen som ansluter blir 👑 Spelledare och startar spelet.
           </div>
@@ -710,6 +737,9 @@
         </span>
         <span id="tv-direction-badge" class="px-3 py-1 rounded-lg text-sm font-bold" style="background-color: #1e293b; border: 1px solid #334155;">
           Riktning: ↻ Medsols
+        </span>
+        <span id="tv-round-badge" class="hidden-view px-3 py-1 rounded-lg text-sm font-bold" style="background-color: #312e81; border: 1px solid #6366f1; color: #e0e7ff;">
+          Omgång 1
         </span>
       </div>
       <div id="tv-turn-banner">▶ PÅ TUR: ...</div>
@@ -757,14 +787,16 @@
   </div>
 
   <!-- =========================================================
-       VY 4: TV VINNARE
+       VY 4: TV RESULTAT / VINNARE / TURNERINGSSTÄLLNING
        ========================================================= -->
   <div id="view-tv-winner" class="hidden-view w-full h-full flex-center flex-col p-6 text-center">
-    <div class="bg-panel rounded-3xl p-10 max-w-xl w-full shadow-2xl" style="border: 3px solid #facc15;">
-      <div style="font-size: 64px;">🏆</div>
-      <div class="text-sm uppercase tracking-widest text-gray-400 font-bold mt-2">Vinnare av omgången</div>
-      <div id="tv-winner-name" class="text-5xl font-black mt-2 mb-6" style="color: #facc15;">Spelare</div>
-      <div class="text-gray-300 text-lg">Spelledaren (👑) kan starta en ny omgång direkt från sin mobil.</div>
+    <div class="bg-panel rounded-3xl p-8 max-w-2xl w-full shadow-2xl" style="border: 3px solid #facc15;">
+      <div id="tv-winner-icon" style="font-size: 56px;">🏆</div>
+      <div id="tv-winner-title" class="text-sm uppercase tracking-widest text-gray-400 font-bold mt-1">Vinnare</div>
+      <div id="tv-winner-name" class="text-4xl font-black mt-1 mb-1" style="color: #facc15;">Spelare</div>
+      <div id="tv-winner-subtitle" class="text-sm text-gray-300 mb-5"></div>
+      <div id="tv-standings-list" class="space-y-2 text-left mb-6"></div>
+      <div id="tv-winner-footer" class="text-gray-300 text-base font-semibold">Spelledaren (👑) kan starta nästa omgång direkt från sin mobil.</div>
     </div>
   </div>
 
@@ -819,6 +851,30 @@
 
       <!-- Inställningar (visas bara för Spelledare) -->
       <div id="mobile-host-controls" class="hidden-view pt-4 mt-4" style="border-top: 1px solid #334155;">
+        <div class="mb-3">
+          <div class="text-xs font-bold uppercase text-gray-400 mb-1.5">Spelläge</div>
+          <div class="grid grid-cols-3" style="gap: 6px;">
+            <button class="btn-setting-mode btn-secondary py-2 text-xs" data-mode="single">Parti</button>
+            <button class="btn-setting-mode btn-secondary py-2 text-xs" data-mode="tournament_place">Turn. Plats</button>
+            <button class="btn-setting-mode btn-secondary py-2 text-xs" data-mode="tournament_points">Turn. Poäng</button>
+          </div>
+          <div id="mobile-mode-desc" class="text-xs text-gray-400 mt-1.5">Spelas tills en spelare har kort kvar.</div>
+        </div>
+
+        <div id="mobile-tournament-options" class="hidden-view mb-3 p-3 rounded-xl" style="background-color: rgba(15,23,42,0.55); border: 1px solid #334155;">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-gray-300">Avsluta vid</span>
+            <div class="flex" style="gap: 6px;">
+              <button class="btn-setting-endtype btn-secondary px-2.5 py-1 text-xs" data-end="rounds">Omgångar</button>
+              <button class="btn-setting-endtype btn-secondary px-2.5 py-1 text-xs" data-end="points">Poängmål</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between">
+            <span id="mobile-target-label" class="text-xs font-bold text-gray-300">Antal omgångar</span>
+            <div id="mobile-target-buttons" class="flex" style="gap: 5px;"></div>
+          </div>
+        </div>
+
         <div class="flex items-center justify-between mb-3">
           <span class="text-sm font-bold text-gray-200">Antal startkort</span>
           <div class="flex" style="gap: 6px;">
@@ -843,6 +899,7 @@
 
       <!-- Väntemeddelande (övriga spelare) -->
       <div id="mobile-guest-wait" class="hidden-view text-center py-4 mt-4 rounded-xl text-sm font-semibold" style="background-color: rgba(15,23,42,0.6); color: #cbd5e1;">
+        <div id="mobile-guest-mode" class="text-xs mb-1" style="color: #facc15;">Läge: Parti</div>
         Väntar på att Spelledaren (👑) startar spelet...
       </div>
     </div>
@@ -870,6 +927,7 @@
         <button id="btn-mobile-play-selected" class="hidden-view btn-success px-4 py-2 text-sm">
           Lägg kort
         </button>
+        <span id="mobile-score-badge" class="hidden-view text-xs font-black px-2.5 py-1 rounded-lg" style="background-color: #312e81; color: #fde047; border: 1px solid #6366f1;">0p</span>
         <span id="mobile-hand-count" class="text-xs font-bold px-2.5 py-1 rounded-lg" style="background-color: #1e293b; color: #cbd5e1;">7 kort</span>
         <button id="btn-mobile-draw" class="btn-primary px-4 py-2 text-sm">
           Dra kort
@@ -894,20 +952,24 @@
   </div>
 
   <!-- =========================================================
-       VY 8: MOBIL VINNARE / SPELA IGEN
+       VY 8: MOBIL RESULTAT / VINNARE / SPELA IGEN
        ========================================================= -->
-  <div id="view-mobile-winner" class="hidden-view w-full h-full flex-center p-4">
-    <div class="bg-panel rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
-      <div style="font-size: 48px;">🏆</div>
-      <div class="text-xs uppercase text-gray-400 font-bold mt-1">Vinnare</div>
-      <div id="mobile-winner-name" class="text-3xl font-black mt-1 mb-5" style="color: #facc15;">Spelare</div>
+  <div id="view-mobile-winner" class="hidden-view w-full h-full flex-center p-4" style="overflow-y: auto;">
+    <div class="bg-panel rounded-2xl p-5 max-w-md w-full text-center shadow-2xl">
+      <div id="mobile-winner-icon" style="font-size: 40px;">🏆</div>
+      <div id="mobile-winner-title" class="text-xs uppercase text-gray-400 font-bold mt-1">Vinnare</div>
+      <div id="mobile-winner-name" class="text-2xl font-black mt-0.5 mb-1" style="color: #facc15;">Spelare</div>
+      <div id="mobile-winner-subtitle" class="text-xs text-gray-300 mb-4"></div>
+
+      <div id="mobile-standings-list" class="space-y-1.5 text-left text-sm mb-4"></div>
 
       <div id="mobile-winner-host-actions" class="hidden-view space-y-2">
+        <button id="btn-mobile-next-round" class="hidden-view btn-primary w-full py-3 text-base">Starta nästa omgång</button>
         <button id="btn-mobile-play-again" class="btn-primary w-full py-3 text-base">Spela en omgång till</button>
         <button id="btn-mobile-back-lobby" class="btn-secondary w-full py-2.5 text-sm">Tillbaka till lobbyn</button>
       </div>
       <div id="mobile-winner-guest-msg" class="hidden-view text-sm text-gray-300">
-        Väntar på att Spelledaren startar nästa omgång...
+        Väntar på att Spelledaren går vidare...
       </div>
     </div>
   </div>
@@ -1257,6 +1319,89 @@
       return card.c === 'wild' || card.v === 'skip' || card.v === 'reverse' || card.v === '+2' || card.v === '+4' || card.v === 'wild';
     }
 
+    function getCardPoints(card) {
+      if (!card) return 0;
+      if (card.v === '+4') return 3;
+      if (isSpecialCard(card)) return 2;
+      return 1;
+    }
+
+    function getHandPoints(hand) {
+      var sum = 0;
+      if (!hand) return 0;
+      for (var i = 0; i < hand.length; i++) {
+        sum += getCardPoints(hand[i]);
+      }
+      return sum;
+    }
+
+    function getGameMode(room) {
+      return (room && room.settings && room.settings.gameMode) ? room.settings.gameMode : 'single';
+    }
+
+    function getModeSummary(room) {
+      var s = (room && room.settings) ? room.settings : {};
+      var mode = s.gameMode || 'single';
+      if (mode === 'single') return 'Parti (tills 1 har kort kvar)';
+      var endType = s.tournamentEndType || 'rounds';
+      var goalText = endType === 'points'
+        ? ('Mål: ' + (s.targetPoints || (mode === 'tournament_place' ? 20 : 50)) + 'p')
+        : ((s.targetRounds || 5) + ' omgångar');
+      if (mode === 'tournament_place') return 'Turnering: Plats (' + goalText + ')';
+      return 'Turnering: Poäng (' + goalText + ')';
+    }
+
+    function countActivePlayers(players) {
+      var c = 0;
+      if (!players) return 0;
+      for (var i = 0; i < players.length; i++) {
+        if (players[i].hand && players[i].hand.length > 0) c++;
+      }
+      return c;
+    }
+
+    function getNextActiveIndex(players, currentIdx, dir, steps) {
+      var len = players.length;
+      if (len === 0) return 0;
+      var s = typeof steps === 'number' ? steps : 1;
+      var idx = currentIdx;
+      var moved = 0;
+      var guard = 0;
+      while (moved < s && guard < len * 10) {
+        idx = (idx + dir) % len;
+        if (idx < 0) idx += len;
+        if (players[idx].hand && players[idx].hand.length > 0) {
+          moved++;
+        }
+        guard++;
+      }
+      return idx;
+    }
+
+    function buildStandingsHtml(summary, mode) {
+      if (!summary || !summary.rows || summary.rows.length === 0) return '';
+      var rows = summary.rows;
+      var html = '';
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i];
+        var medal = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : ((i + 1) + '.')));
+        var rightText = '';
+        if (mode === 'single') {
+          rightText = r.place === rows.length ? 'Sist kvar' : (r.place + ':a plats');
+        } else if (mode === 'tournament_place') {
+          rightText = '<span style="color:#86efac;">+' + r.roundPoints + 'p</span> &nbsp;•&nbsp; <strong style="color:#facc15;">' + r.totalPoints + 'p</strong>';
+        } else {
+          var roundDetail = r.roundPoints === 0 ? '0p (Utgång!)' : ('+' + r.roundPoints + 'p (' + r.cardsLeft + ' kort)');
+          rightText = '<span style="color:#cbd5e1;">' + roundDetail + '</span> &nbsp;•&nbsp; <strong style="color:#facc15;">' + r.totalPoints + 'p</strong>';
+        }
+        html += '<div class="flex items-center justify-between px-3 py-2 rounded-xl" style="background-color: rgba(15,23,42,0.72); border: 1px solid ' + (i === 0 ? '#facc15' : '#334155') + ';">' +
+                  '<div class="font-bold"><span class="mr-2">' + medal + '</span>' + escapeHtml(r.name) + '</div>' +
+                  '<div class="text-xs font-bold">' + rightText + '</div>' +
+                '</div>';
+      }
+      return html;
+    }
+
     function renderDiscardFanHtml(cards) {
       if (!cards || cards.length === 0) return '';
       var total = cards.length;
@@ -1282,7 +1427,7 @@
       return html;
     }
 
-    function renderCardHtml(card, sizeClass, extraClass, orderNum) {
+    function renderCardHtml(card, sizeClass, extraClass, orderNum, pointVal) {
       var sym = getCardSymbol(card.v);
       var suit = COLOR_SUITS[card.c] || '✦';
       var cls = 'ek-card card-' + card.c;
@@ -1290,8 +1435,10 @@
       if (extraClass) cls += ' ' + extraClass;
 
       var badgeHtml = orderNum ? '<div class="ek-order-badge">' + orderNum + '</div>' : '';
+      var pointHtml = pointVal ? '<div class="ek-point-badge">' + pointVal + 'p</div>' : '';
 
       return '<div class="' + cls + '" data-card-id="' + escapeHtml(card.id) + '">' +
+               pointHtml +
                badgeHtml +
                '<div class="ek-card-inner">' +
                  '<div class="ek-card-oval"></div>' +
@@ -1419,7 +1566,11 @@
         settings: {
           startingCards: 7,
           stackDraw: true,
-          startingPlayerUid: 'random'
+          startingPlayerUid: 'random',
+          gameMode: 'single',
+          tournamentEndType: 'rounds',
+          targetRounds: 5,
+          targetPoints: 25
         },
         players: [],
         deck: [],
@@ -1429,6 +1580,10 @@
         direction: 1,
         drawsThisTurn: 0,
         lastPlayedCount: 1,
+        roundNumber: 1,
+        roundFinishedUids: [],
+        scores: {},
+        lastRoundSummary: null,
         pendingDraw: 0,
         pendingDrawType: null,
         lastAction: 'Väntar på spelare...',
@@ -1603,10 +1758,28 @@
       } else if (room.status === 'playing') {
         showView('view-tv-game');
         renderTvGame(room);
-      } else if (room.status === 'finished') {
+      } else if (room.status === 'round_over' || room.status === 'finished') {
         showView('view-tv-winner');
-        $('tv-winner-name').innerHTML = escapeHtml(room.winner ? room.winner.name : 'Okänd');
+        renderTvSummary(room);
       }
+    }
+
+    function renderTvSummary(room) {
+      var mode = getGameMode(room);
+      var isRoundOver = room.status === 'round_over';
+      $('tv-winner-icon').innerHTML = isRoundOver ? '📊' : '🏆';
+      if (isRoundOver) {
+        $('tv-winner-title').innerHTML = 'Omgång ' + (room.roundNumber || 1) + ' avslutad';
+        $('tv-winner-name').innerHTML = escapeHtml(room.winner ? room.winner.name : 'Ställning');
+        $('tv-winner-subtitle').innerHTML = escapeHtml(getModeSummary(room));
+        $('tv-winner-footer').innerHTML = 'Spelledaren (👑) startar nästa omgång från sin mobil.';
+      } else {
+        $('tv-winner-title').innerHTML = mode === 'single' ? 'Slutresultat – Parti' : 'Turneringsvinnare!';
+        $('tv-winner-name').innerHTML = escapeHtml(room.winner ? room.winner.name : 'Okänd');
+        $('tv-winner-subtitle').innerHTML = escapeHtml((room.winner && room.winner.subtitle) ? room.winner.subtitle : getModeSummary(room));
+        $('tv-winner-footer').innerHTML = 'Spelledaren (👑) kan starta ett nytt spel eller gå tillbaka till lobbyn.';
+      }
+      $('tv-standings-list').innerHTML = buildStandingsHtml(room.lastRoundSummary, mode);
     }
 
     function renderTvLobby(room) {
@@ -1615,6 +1788,7 @@
       $('tv-setting-cards').innerHTML = room.settings ? room.settings.startingCards : 7;
       $('tv-setting-stack').innerHTML = (room.settings && room.settings.stackDraw) ? 'På' : 'Av';
       $('tv-setting-starter').innerHTML = getStarterLabel(room);
+      $('tv-setting-mode').innerHTML = escapeHtml(getModeSummary(room));
 
       var listEl = $('tv-lobby-players');
       if (players.length === 0) {
@@ -1627,7 +1801,7 @@
         var p = players[i];
         var crown = p.isHost ? '<span style="color:#facc15;margin-right:6px;">👑</span>' : '';
         html += '<div class="flex items-center justify-between px-4 py-3 rounded-xl" style="background-color: rgba(15,23,42,0.7); border: 1px solid #334155;">' +
-                  '<div class="font-bold text-lg"><span class="text-gray-400 mr-2">' + (i + 1) + '.</span>' + crown + escapeHtml(p.name) + '</div>' +
+                  '<div class="font-bold text-lg"><span class="text-sm text-gray-400 mr-2">' + (i + 1) + '.</span>' + crown + escapeHtml(p.name) + '</div>' +
                   '<div class="text-xs font-bold uppercase px-2 py-1 rounded" style="background-color:#16a34a;color:#fff;">Redo</div>' +
                 '</div>';
       }
@@ -1643,6 +1817,19 @@
       var players = room.players || [];
       var activePlayer = players[room.currentTurnIndex];
       $('tv-turn-banner').innerHTML = '▶ PÅ TUR: ' + escapeHtml(activePlayer ? activePlayer.name : '...');
+
+      var mode = getGameMode(room);
+      var roundBadge = $('tv-round-badge');
+      if (mode !== 'single') {
+        var s = room.settings || {};
+        var goalStr = (s.tournamentEndType === 'points')
+          ? ('Mål: ' + (s.targetPoints || 25) + 'p')
+          : ('Omg ' + (room.roundNumber || 1) + '/' + (s.targetRounds || 5));
+        roundBadge.innerHTML = (mode === 'tournament_place' ? 'Plats • ' : 'Poäng • ') + goalStr;
+        setVisible(roundBadge, true);
+      } else {
+        setVisible(roundBadge, false);
+      }
 
       var pendingEl = $('tv-pending-badge');
       if (room.pendingDraw > 0) {
@@ -1668,19 +1855,30 @@
       var topHtml = '';
       var bottomHtml = '';
       var splitPoint = players.length <= 3 ? players.length : Math.ceil(players.length / 2);
+      var finishedUids = room.roundFinishedUids || [];
+      var scores = room.scores || {};
 
       for (var i = 0; i < players.length; i++) {
         var p = players[i];
         var handLen = p.hand ? p.hand.length : 0;
-        var isTurn = i === room.currentTurnIndex;
+        var finishPos = finishedUids.indexOf(p.uid);
+        var isFinished = handLen === 0 && finishPos !== -1;
+        var isTurn = !isFinished && i === room.currentTurnIndex;
         var isOneLeft = handLen === 1;
 
         var seatCls = 'tv-seat';
+        if (isFinished) seatCls += ' finished-seat';
         if (isTurn) seatCls += ' active-turn';
         if (isOneLeft) seatCls += ' one-card-warning';
 
         var badgeHtml = '<div class="flex items-center" style="gap: 4px;">';
-        if (isTurn) {
+        if (mode !== 'single') {
+          var pScore = scores[p.uid] || 0;
+          badgeHtml += '<span class="px-2 py-0.5 rounded-full text-xs font-black" style="background-color:#312e81;color:#fde047;">' + pScore + 'p</span>';
+        }
+        if (isFinished) {
+          badgeHtml += '<span class="px-2 py-0.5 rounded-full text-xs font-black" style="background-color:#22c55e;color:#052e16;">🏅 ' + (finishPos + 1) + ':a</span>';
+        } else if (isTurn) {
           badgeHtml += '<span class="px-2 py-0.5 rounded-full text-xs font-black" style="background-color:#facc15;color:#0f172a;">▶ TUR</span>';
         }
         if (isOneLeft) {
@@ -1688,17 +1886,25 @@
         }
         badgeHtml += '</div>';
 
-        var maxShown = 12;
-        var shownCount = handLen > maxShown ? maxShown : handLen;
-        var fanHtml = '<div class="mini-back-fan">';
-        for (var c = 0; c < shownCount; c++) {
-          var backCls = 'mini-card-back' + (isOneLeft ? ' danger-one' : '');
-          fanHtml += '<div class="' + backCls + '">1!</div>';
+        var fanHtml = '';
+        var footerText = '';
+        if (isFinished) {
+          fanHtml = '<div class="mini-back-fan" style="color:#86efac;font-weight:900;font-size:15px;">Klar – ' + (finishPos + 1) + ':a plats!</div>';
+          footerText = 'Inga kort kvar';
+        } else {
+          var maxShown = 12;
+          var shownCount = handLen > maxShown ? maxShown : handLen;
+          fanHtml = '<div class="mini-back-fan">';
+          for (var c = 0; c < shownCount; c++) {
+            var backCls = 'mini-card-back' + (isOneLeft ? ' danger-one' : '');
+            fanHtml += '<div class="' + backCls + '">1!</div>';
+          }
+          if (handLen > maxShown) {
+            fanHtml += '<span class="mini-extra-count">+' + (handLen - maxShown) + '</span>';
+          }
+          fanHtml += '</div>';
+          footerText = handLen + (handLen === 1 ? ' kort kvar!' : ' kort');
         }
-        if (handLen > maxShown) {
-          fanHtml += '<span class="mini-extra-count">+' + (handLen - maxShown) + '</span>';
-        }
-        fanHtml += '</div>';
 
         var seatHtml = '<div class="' + seatCls + '">' +
                          '<div class="flex items-center justify-between" style="gap: 8px;">' +
@@ -1706,8 +1912,8 @@
                            badgeHtml +
                          '</div>' +
                          fanHtml +
-                         '<div class="text-center text-xs font-bold mt-1" style="color: ' + (isOneLeft ? '#fca5a5' : '#94a3b8') + ';">' +
-                           handLen + (handLen === 1 ? ' kort kvar!' : ' kort') +
+                         '<div class="text-center text-xs font-bold mt-1" style="color: ' + (isOneLeft ? '#fca5a5' : (isFinished ? '#86efac' : '#94a3b8')) + ';">' +
+                           footerText +
                          '</div>' +
                        '</div>';
 
@@ -1764,7 +1970,7 @@
         tryLockLandscape();
         showView('view-mobile-game');
         renderMobileGame(room, me.player, me.index);
-      } else if (room.status === 'finished') {
+      } else if (room.status === 'round_over' || room.status === 'finished') {
         showView('view-mobile-winner');
         renderMobileWinner(room, me.player);
       }
@@ -1780,7 +1986,7 @@
       setVisible($('mobile-host-controls'), myPlayer.isHost);
       setVisible($('mobile-order-hint'), myPlayer.isHost && players.length > 1);
       setVisible($('mobile-guest-wait'), !myPlayer.isHost);
-
+      $('mobile-guest-mode').innerHTML = 'Läge: ' + escapeHtml(getModeSummary(room));
       var html = '';
       for (var i = 0; i < players.length; i++) {
         var p = players[i];
@@ -1838,6 +2044,72 @@
 
         $('btn-cycle-starter').innerHTML = getStarterLabel(room);
 
+        /* Spelläge & turneringsinställningar */
+        var mode = getGameMode(room);
+        var modeBtns = document.querySelectorAll('.btn-setting-mode');
+        for (var m = 0; m < modeBtns.length; m++) {
+          var mv = modeBtns[m].getAttribute('data-mode');
+          if (mv === mode) {
+            modeBtns[m].style.backgroundColor = '#facc15';
+            modeBtns[m].style.color = '#0f172a';
+          } else {
+            modeBtns[m].style.backgroundColor = '#334155';
+            modeBtns[m].style.color = '#f8fafc';
+          }
+        }
+        var modeDescs = {
+          single: 'Parti: Spelas tills 1 spelare har kort kvar.',
+          tournament_place: 'Turnering Plats: Spelas tills 1 har kort kvar. 1:an får flest poäng.',
+          tournament_points: 'Turnering Poäng: Kvarvarande kort ger poäng (1p/2p/3p). Lägst poäng vinner.'
+        };
+        $('mobile-mode-desc').innerHTML = modeDescs[mode] || '';
+
+        var isTournament = mode !== 'single';
+        setVisible($('mobile-tournament-options'), isTournament);
+        if (isTournament) {
+          var endType = (room.settings && room.settings.tournamentEndType) ? room.settings.tournamentEndType : 'rounds';
+          var endBtns = document.querySelectorAll('.btn-setting-endtype');
+          for (var e = 0; e < endBtns.length; e++) {
+            var ev = endBtns[e].getAttribute('data-end');
+            if (ev === endType) {
+              endBtns[e].style.backgroundColor = '#facc15';
+              endBtns[e].style.color = '#0f172a';
+            } else {
+              endBtns[e].style.backgroundColor = '#334155';
+              endBtns[e].style.color = '#f8fafc';
+            }
+          }
+
+          var targetOptions, curTarget;
+          if (endType === 'rounds') {
+            $('mobile-target-label').innerHTML = 'Antal omgångar';
+            targetOptions = [3, 5, 7, 10];
+            curTarget = (room.settings && room.settings.targetRounds) ? room.settings.targetRounds : 5;
+          } else {
+            $('mobile-target-label').innerHTML = 'Poängmål';
+            targetOptions = mode === 'tournament_place' ? [15, 20, 30, 50] : [20, 30, 50, 75];
+            curTarget = (room.settings && room.settings.targetPoints) ? room.settings.targetPoints : targetOptions[1];
+          }
+
+          var tHtml = '';
+          for (var t = 0; t < targetOptions.length; t++) {
+            var tv = targetOptions[t];
+            var activeStyle = tv === curTarget
+              ? 'background-color:#facc15;color:#0f172a;'
+              : 'background-color:#334155;color:#f8fafc;';
+            tHtml += '<button class="btn-setting-target btn-secondary px-2.5 py-1 text-xs" data-val="' + tv + '" style="' + activeStyle + '">' + tv + (endType === 'points' ? 'p' : '') + '</button>';
+          }
+          var tWrap = $('mobile-target-buttons');
+          tWrap.innerHTML = tHtml;
+          var tBtns = tWrap.querySelectorAll('.btn-setting-target');
+          for (var tb = 0; tb < tBtns.length; tb++) {
+            tBtns[tb].onclick = function() {
+              var numVal = parseInt(this.getAttribute('data-val'), 10);
+              updateHostSetting(endType === 'rounds' ? 'targetRounds' : 'targetPoints', numVal);
+            };
+          }
+        }
+
         var startBtn = $('btn-host-start');
         startBtn.disabled = players.length < 2;
         $('host-start-hint').innerHTML = players.length < 2
@@ -1847,7 +2119,11 @@
     }
 
     function renderMobileGame(room, myPlayer, myIndex) {
-      var isMyTurn = room.currentTurnIndex === myIndex;
+      var mode = getGameMode(room);
+      var finishedUids = room.roundFinishedUids || [];
+      var myFinishPos = finishedUids.indexOf(myPlayer.uid);
+      var isMeFinished = myPlayer.hand.length === 0 && myFinishPos !== -1;
+      var isMyTurn = !isMeFinished && room.currentTurnIndex === myIndex;
       var activePlayer = room.players[room.currentTurnIndex];
       var drawsThisTurn = room.drawsThisTurn || 0;
 
@@ -1890,6 +2166,20 @@
       $('mobile-game-me').innerHTML = escapeHtml(myPlayer.name);
       $('mobile-hand-count').innerHTML = myPlayer.hand.length + ' kort';
 
+      /* Poängvisning i toppraden för turneringslägen */
+      var scoreBadge = $('mobile-score-badge');
+      var myTotalScore = (room.scores && room.scores[myPlayer.uid]) ? room.scores[myPlayer.uid] : 0;
+      if (mode === 'tournament_points') {
+        var handPts = getHandPoints(myPlayer.hand);
+        scoreBadge.innerHTML = 'Hand: ' + handPts + 'p • Tot: ' + myTotalScore + 'p';
+        setVisible(scoreBadge, true);
+      } else if (mode === 'tournament_place') {
+        scoreBadge.innerHTML = 'Tot: ' + myTotalScore + 'p';
+        setVisible(scoreBadge, true);
+      } else {
+        setVisible(scoreBadge, false);
+      }
+
       var colorPill = $('mobile-active-color');
       colorPill.innerHTML = (COLOR_SUITS[room.activeColor] || '') + ' ' + (COLOR_NAMES[room.activeColor] || '');
       colorPill.className = 'px-2 py-0.5 rounded-full text-xs font-black uppercase color-pill-' + room.activeColor;
@@ -1902,7 +2192,11 @@
       /* Tydlig tur-remsa och gul ram när det är din tur */
       var mobileGameView = $('view-mobile-game');
       var turnBanner = $('mobile-turn-banner');
-      if (isMyTurn) {
+      if (isMeFinished) {
+        mobileGameView.className = mobileGameView.className.replace(/\bmobile-my-turn\b/g, '').replace(/^\s+|\s+$/g, '');
+        turnBanner.className = 'is-other-turn';
+        turnBanner.innerHTML = '🏅 Du kom på <span style="color:#86efac;">' + (myFinishPos + 1) + ':a plats</span>! Väntar på övriga spelare...';
+      } else if (isMyTurn) {
         if (mobileGameView.className.indexOf('mobile-my-turn') === -1) {
           mobileGameView.className = mobileGameView.className + ' mobile-my-turn';
         }
@@ -1977,6 +2271,14 @@
 
       var firstSelectedCard = selectedCardIds.length > 0 ? findCardById(myPlayer.hand, selectedCardIds[0]) : null;
       var sorted = sortHand(myPlayer.hand || []);
+      var scrollEl = $('mobile-hand-scroll');
+
+      if (isMeFinished) {
+        scrollEl.innerHTML = '<div class="w-full text-center py-6"><div style="font-size:36px;">🎉</div><div class="text-xl font-black mt-1" style="color:#86efac;">Du är klar på ' + (myFinishPos + 1) + ':a plats!</div><div class="text-sm text-gray-300 mt-1">Följ resten av omgången på TV:n.</div></div>';
+        return;
+      }
+
+      var showCardPoints = mode === 'tournament_points';
       var handHtml = '';
       for (var i = 0; i < sorted.length; i++) {
         var card = sorted[i];
@@ -1994,9 +2296,8 @@
         } else {
           extra += canPlayCard(card, room, myPlayer.hand.length) ? 'playable' : 'unplayable';
         }
-        handHtml += renderCardHtml(card, '', extra, orderNum);
+        handHtml += renderCardHtml(card, '', extra, orderNum, showCardPoints ? getCardPoints(card) : 0);
       }
-      var scrollEl = $('mobile-hand-scroll');
       scrollEl.innerHTML = handHtml;
 
       var cardEls = scrollEl.querySelectorAll('.mobile-hand-card');
@@ -2006,20 +2307,51 @@
     }
 
     function renderMobileWinner(room, myPlayer) {
+      var mode = getGameMode(room);
+      var isRoundOver = room.status === 'round_over';
+      $('mobile-winner-icon').innerHTML = isRoundOver ? '📊' : '🏆';
+      $('mobile-winner-title').innerHTML = isRoundOver
+        ? ('Omgång ' + (room.roundNumber || 1) + ' klar')
+        : (mode === 'single' ? 'Slutresultat – Parti' : 'Turneringsvinnare!');
       $('mobile-winner-name').innerHTML = escapeHtml(room.winner ? room.winner.name : 'Okänd');
+      $('mobile-winner-subtitle').innerHTML = escapeHtml((room.winner && room.winner.subtitle) ? room.winner.subtitle : getModeSummary(room));
+      $('mobile-standings-list').innerHTML = buildStandingsHtml(room.lastRoundSummary, mode);
+
       setVisible($('mobile-winner-host-actions'), myPlayer.isHost);
       setVisible($('mobile-winner-guest-msg'), !myPlayer.isHost);
+
+      if (myPlayer.isHost) {
+        var nextBtn = $('btn-mobile-next-round');
+        var againBtn = $('btn-mobile-play-again');
+        if (isRoundOver) {
+          nextBtn.innerHTML = 'Starta omgång ' + ((room.roundNumber || 1) + 1);
+          setVisible(nextBtn, true);
+          setVisible(againBtn, false);
+        } else {
+          againBtn.innerHTML = mode === 'single' ? 'Spela ett parti till' : 'Starta ny turnering';
+          setVisible(nextBtn, false);
+          setVisible(againBtn, true);
+        }
+      }
     }
 
     /* --- 11. SPELLEDAR-ÅTGÄRDER --- */
     function updateHostSetting(key, val) {
       if (!currentRoomId || !latestRoomData) return;
+      var cur = latestRoomData.settings || {};
       var newSettings = {
-        startingCards: latestRoomData.settings ? latestRoomData.settings.startingCards : 7,
-        stackDraw: latestRoomData.settings ? latestRoomData.settings.stackDraw : true,
-        startingPlayerUid: (latestRoomData.settings && latestRoomData.settings.startingPlayerUid) ? latestRoomData.settings.startingPlayerUid : 'random'
+        startingCards: cur.startingCards || 7,
+        stackDraw: typeof cur.stackDraw === 'boolean' ? cur.stackDraw : true,
+        startingPlayerUid: cur.startingPlayerUid || 'random',
+        gameMode: cur.gameMode || 'single',
+        tournamentEndType: cur.tournamentEndType || 'rounds',
+        targetRounds: cur.targetRounds || 5,
+        targetPoints: cur.targetPoints || 25
       };
       newSettings[key] = val;
+      if (key === 'gameMode') {
+        newSettings.targetPoints = val === 'tournament_place' ? 20 : 50;
+      }
       getRoomRef(currentRoomId).update({
         settings: newSettings,
         updatedAt: new Date().getTime()
@@ -2044,17 +2376,21 @@
     function cycleStartingPlayer() {
       if (!currentRoomId || !latestRoomData) return;
       var players = latestRoomData.players || [];
-      var curUid = (latestRoomData.settings && latestRoomData.settings.startingPlayerUid) ? latestRoomData.settings.startingPlayerUid : 'random';
+      var curUid = (latestRoomData.settings && latestRoomData.settings.startingPlayerUid)
+        ? latestRoomData.settings.startingPlayerUid
+        : 'random';
+
       var options = ['random'];
       for (var i = 0; i < players.length; i++) {
         options.push(players[i].uid);
       }
+
       var curIdx = options.indexOf(curUid);
-      var nextIdx = (curIdx + 1) % options.length;
-      updateHostSetting('startingPlayerUid', options[nextIdx]);
+      var nextUid = options[(curIdx + 1) % options.length];
+      updateHostSetting('startingPlayerUid', nextUid);
     }
 
-    function startNewRound() {
+    function startNewRound(isNextTournamentRound) {
       if (!currentRoomId || !latestRoomData) return;
       var players = latestRoomData.players || [];
       if (players.length < 2) return;
@@ -2062,6 +2398,15 @@
       var startCount = latestRoomData.settings ? latestRoomData.settings.startingCards : 7;
       var deck = createDeck();
       var updatedPlayers = [];
+      var scores = {};
+
+      if (isNextTournamentRound && latestRoomData.scores) {
+        for (var sk in latestRoomData.scores) {
+          if (latestRoomData.scores.hasOwnProperty(sk)) {
+            scores[sk] = latestRoomData.scores[sk];
+          }
+        }
+      }
 
       for (var i = 0; i < players.length; i++) {
         var hand = [];
@@ -2074,6 +2419,9 @@
           isHost: players[i].isHost,
           hand: hand
         });
+        if (!isNextTournamentRound || typeof scores[players[i].uid] !== 'number') {
+          scores[players[i].uid] = 0;
+        }
       }
 
       var firstCard = null;
@@ -2103,6 +2451,12 @@
         startIdx = Math.floor(Math.random() * updatedPlayers.length);
       }
 
+      var nextRoundNum = isNextTournamentRound ? ((latestRoomData.roundNumber || 1) + 1) : 1;
+      var mode = getGameMode(latestRoomData);
+      var startText = mode === 'single'
+        ? ('Partiet startade! ' + updatedPlayers[startIdx].name + ' börjar.')
+        : ('Omgång ' + nextRoundNum + ' startade! ' + updatedPlayers[startIdx].name + ' börjar.');
+
       getRoomRef(currentRoomId).update({
         status: 'playing',
         players: updatedPlayers,
@@ -2113,9 +2467,13 @@
         direction: 1,
         drawsThisTurn: 0,
         lastPlayedCount: 1,
+        roundNumber: nextRoundNum,
+        roundFinishedUids: [],
+        scores: scores,
+        lastRoundSummary: null,
         pendingDraw: 0,
         pendingDrawType: null,
-        lastAction: 'Spelet startade! ' + updatedPlayers[startIdx].name + ' börjar.',
+        lastAction: startText,
         oneLeftAlert: null,
         winner: null,
         updatedAt: new Date().getTime()
@@ -2272,6 +2630,18 @@
           room.activeColor = lastCard.c === 'wild' ? chosenColor : lastCard.c;
 
           var pLen = room.players.length;
+          var mode = getGameMode(room);
+          var finishedUids = (room.roundFinishedUids || []).slice();
+          var scores = {};
+          if (room.scores) {
+            for (var sk in room.scores) {
+              if (room.scores.hasOwnProperty(sk)) scores[sk] = room.scores[sk];
+            }
+          }
+          for (var sp = 0; sp < pLen; sp++) {
+            if (typeof scores[room.players[sp].uid] !== 'number') scores[room.players[sp].uid] = 0;
+          }
+
           var nextDir = room.direction;
           var step = 1;
           var actionText = count === 1
@@ -2281,19 +2651,156 @@
             actionText += ' (valde ' + COLOR_NAMES[chosenColor] + ')';
           }
 
+          /* Hantera när en spelare blir av med alla kort */
           if (player.hand.length === 0) {
-            tx.update(ref, {
-              players: room.players,
-              discardPile: room.discardPile,
-              activeColor: room.activeColor,
-              drawsThisTurn: 0,
-              lastPlayedCount: count,
-              status: 'finished',
-              winner: { uid: player.uid, name: player.name },
-              lastAction: player.name + ' lade sitt sista kort och VANN!',
-              updatedAt: new Date().getTime()
-            });
-            return;
+            if (finishedUids.indexOf(player.uid) === -1) {
+              finishedUids.push(player.uid);
+            }
+
+            /* LÄGE A: Turnering – Poäng (omgången slutar direkt när första spelaren går ut) */
+            if (mode === 'tournament_points') {
+              var ptRows = [];
+              var maxScoreReached = false;
+              var endType = (room.settings && room.settings.tournamentEndType) ? room.settings.tournamentEndType : 'rounds';
+              var targetPts = (room.settings && room.settings.targetPoints) ? room.settings.targetPoints : 50;
+              var targetRnds = (room.settings && room.settings.targetRounds) ? room.settings.targetRounds : 5;
+              var curRound = room.roundNumber || 1;
+
+              for (var rp = 0; rp < pLen; rp++) {
+                var rpObj = room.players[rp];
+                var rPts = getHandPoints(rpObj.hand);
+                scores[rpObj.uid] = (scores[rpObj.uid] || 0) + rPts;
+                if (scores[rpObj.uid] >= targetPts) maxScoreReached = true;
+                ptRows.push({
+                  uid: rpObj.uid,
+                  name: rpObj.name,
+                  place: 0,
+                  roundPoints: rPts,
+                  totalPoints: scores[rpObj.uid],
+                  cardsLeft: rpObj.hand ? rpObj.hand.length : 0
+                });
+              }
+
+              /* Sortera lägst totalpoäng först */
+              ptRows.sort(function(a, b) {
+                if (a.totalPoints !== b.totalPoints) return a.totalPoints - b.totalPoints;
+                return a.roundPoints - b.roundPoints;
+              });
+              for (var pr = 0; pr < ptRows.length; pr++) {
+                ptRows[pr].place = pr + 1;
+              }
+
+              var tournamentDone = (endType === 'points' && maxScoreReached) || (endType === 'rounds' && curRound >= targetRnds);
+              var leader = ptRows[0];
+
+              tx.update(ref, {
+                players: room.players,
+                discardPile: room.discardPile,
+                activeColor: room.activeColor,
+                drawsThisTurn: 0,
+                lastPlayedCount: count,
+                roundFinishedUids: finishedUids,
+                scores: scores,
+                lastRoundSummary: { roundNumber: curRound, mode: mode, rows: ptRows },
+                status: tournamentDone ? 'finished' : 'round_over',
+                winner: tournamentDone
+                  ? { uid: leader.uid, name: leader.name, subtitle: 'Vann turneringen på lägst poäng (' + leader.totalPoints + 'p)!' }
+                  : { uid: player.uid, name: player.name + ' vann omgång ' + curRound + '!', subtitle: 'Leder totalt: ' + leader.name + ' (' + leader.totalPoints + 'p)' },
+                lastAction: player.name + ' gick ut och vann omgång ' + curRound + '!',
+                updatedAt: new Date().getTime()
+              });
+              return;
+            }
+
+            /* LÄGE B: Parti & Turnering – Plats (spela tills bara 1 spelare har kort kvar) */
+            var activeLeft = countActivePlayers(room.players);
+            if (activeLeft <= 1) {
+              /* Lägg till den sista spelaren som har kort kvar sist i ordningen */
+              for (var rem = 0; rem < pLen; rem++) {
+                if (finishedUids.indexOf(room.players[rem].uid) === -1) {
+                  finishedUids.push(room.players[rem].uid);
+                }
+              }
+
+              var placeRows = [];
+              var curR = room.roundNumber || 1;
+              var goalReached = false;
+              var pEndType = (room.settings && room.settings.tournamentEndType) ? room.settings.tournamentEndType : 'rounds';
+              var pTargetPts = (room.settings && room.settings.targetPoints) ? room.settings.targetPoints : 20;
+              var pTargetRnds = (room.settings && room.settings.targetRounds) ? room.settings.targetRounds : 5;
+
+              for (var fi = 0; fi < finishedUids.length; fi++) {
+                var fUid = finishedUids[fi];
+                var fPlayer = null;
+                for (var fp = 0; fp < pLen; fp++) {
+                  if (room.players[fp].uid === fUid) { fPlayer = room.players[fp]; break; }
+                }
+                if (!fPlayer) continue;
+                var gained = mode === 'tournament_place' ? (pLen - fi) : 0;
+                scores[fUid] = (scores[fUid] || 0) + gained;
+                if (scores[fUid] >= pTargetPts) goalReached = true;
+                placeRows.push({
+                  uid: fUid,
+                  name: fPlayer.name,
+                  place: fi + 1,
+                  roundPoints: gained,
+                  totalPoints: scores[fUid],
+                  cardsLeft: fPlayer.hand ? fPlayer.hand.length : 0
+                });
+              }
+
+              if (mode === 'tournament_place') {
+                /* Sortera högst totalpoäng först */
+                placeRows.sort(function(a, b) {
+                  if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+                  return a.place - b.place;
+                });
+                var tDone = (pEndType === 'points' && goalReached) || (pEndType === 'rounds' && curR >= pTargetRnds);
+                var topP = placeRows[0];
+                var roundWinnerName = '';
+                for (var rw = 0; rw < pLen; rw++) {
+                  if (room.players[rw].uid === finishedUids[0]) { roundWinnerName = room.players[rw].name; break; }
+                }
+
+                tx.update(ref, {
+                  players: room.players,
+                  discardPile: room.discardPile,
+                  activeColor: room.activeColor,
+                  drawsThisTurn: 0,
+                  lastPlayedCount: count,
+                  roundFinishedUids: finishedUids,
+                  scores: scores,
+                  lastRoundSummary: { roundNumber: curR, mode: mode, rows: placeRows },
+                  status: tDone ? 'finished' : 'round_over',
+                  winner: tDone
+                    ? { uid: topP.uid, name: topP.name, subtitle: 'Vann turneringen med ' + topP.totalPoints + ' poäng!' }
+                    : { uid: finishedUids[0], name: roundWinnerName + ' kom 1:a i omgång ' + curR + '!', subtitle: 'Leder totalt: ' + topP.name + ' (' + topP.totalPoints + 'p)' },
+                  lastAction: 'Omgång ' + curR + ' avslutad!',
+                  updatedAt: new Date().getTime()
+                });
+                return;
+              } else {
+                /* Parti avslutat */
+                var firstPlace = placeRows[0];
+                tx.update(ref, {
+                  players: room.players,
+                  discardPile: room.discardPile,
+                  activeColor: room.activeColor,
+                  drawsThisTurn: 0,
+                  lastPlayedCount: count,
+                  roundFinishedUids: finishedUids,
+                  lastRoundSummary: { roundNumber: 1, mode: mode, rows: placeRows },
+                  status: 'finished',
+                  winner: { uid: firstPlace.uid, name: firstPlace.name, subtitle: 'Vann partiet!' },
+                  lastAction: 'Partiet är slut! ' + firstPlace.name + ' kom 1:a!',
+                  updatedAt: new Date().getTime()
+                });
+                return;
+              }
+            } else {
+              /* Spelaren är klar men minst 2 spelare har fortfarande kort kvar */
+              actionText = player.name + ' gick i mål på ' + finishedUids.length + ':a plats!';
+            }
           }
 
           var oneLeftAlert = room.oneLeftAlert;
@@ -2305,8 +2812,9 @@
             };
           }
 
+          var activeNow = countActivePlayers(room.players);
           if (lastCard.v === 'reverse') {
-            if (pLen === 2) {
+            if (activeNow === 2) {
               step = 2;
               actionText += ' – får lägga igen!';
             } else {
@@ -2320,7 +2828,7 @@
           } else if (lastCard.v === 'skip') {
             step = 1 + count;
             actionText += count === 1
-              ? (' – ' + room.players[getNextIndex(pIdx, nextDir, pLen, 1)].name + ' hoppas över!')
+              ? (' – ' + room.players[getNextActiveIndex(room.players, pIdx, nextDir, 1)].name + ' hoppas över!')
               : (' – ' + count + ' spelare hoppas över!');
           } else if (lastCard.v === '+2' || lastCard.v === '+4') {
             var amount = (lastCard.v === '+4' ? 4 : 2) * count;
@@ -2329,7 +2837,7 @@
               room.pendingDrawType = lastCard.v;
               actionText += ' (totalt +' + room.pendingDraw + ' på bordet!)';
             } else {
-              var victimIdx = getNextIndex(pIdx, nextDir, pLen, 1);
+              var victimIdx = getNextActiveIndex(room.players, pIdx, nextDir, 1);
               var drawn = drawFromDeck(room.deck, room.discardPile, amount);
               for (var d = 0; d < drawn.length; d++) {
                 room.players[victimIdx].hand.push(drawn[d]);
@@ -2339,7 +2847,7 @@
             }
           }
 
-          var nextTurnIdx = getNextIndex(pIdx, nextDir, pLen, step);
+          var nextTurnIdx = getNextActiveIndex(room.players, pIdx, nextDir, step);
 
           tx.update(ref, {
             players: room.players,
@@ -2350,6 +2858,7 @@
             currentTurnIndex: nextTurnIdx,
             drawsThisTurn: 0,
             lastPlayedCount: count,
+            roundFinishedUids: finishedUids,
             pendingDraw: room.pendingDraw || 0,
             pendingDrawType: room.pendingDraw > 0 ? room.pendingDrawType : null,
             lastAction: actionText,
@@ -2381,7 +2890,7 @@
           var player = room.players[pIdx];
           if (!player || player.uid !== currentUser.uid) return;
 
-          var nextTurnIdx = getNextIndex(pIdx, room.direction, room.players.length, 1);
+          var nextTurnIdx = getNextActiveIndex(room.players, pIdx, room.direction, 1);
 
           /* Fall 1: Straffkort (+2/+4) – dra alla och skicka turen vidare */
           if (room.pendingDraw > 0) {
@@ -2491,8 +3000,9 @@
 
       $('btn-mobile-join').onclick = joinRoomAsPlayer;
 
-      $('btn-host-start').onclick = startNewRound;
-      $('btn-mobile-play-again').onclick = startNewRound;
+      $('btn-host-start').onclick = function() { startNewRound(false); };
+      $('btn-mobile-play-again').onclick = function() { startNewRound(false); };
+      $('btn-mobile-next-round').onclick = function() { startNewRound(true); };
       $('btn-mobile-back-lobby').onclick = returnToLobby;
       $('btn-mobile-draw').onclick = executeDrawCard;
       $('btn-mobile-play-selected').onclick = submitSelectedCards;
@@ -2503,6 +3013,20 @@
           if (me) renderMobileGame(latestRoomData, me.player, me.index);
         }
       };
+
+      var modeBtns = document.querySelectorAll('.btn-setting-mode');
+      for (var m = 0; m < modeBtns.length; m++) {
+        modeBtns[m].onclick = function() {
+          updateHostSetting('gameMode', this.getAttribute('data-mode'));
+        };
+      }
+
+      var endBtns = document.querySelectorAll('.btn-setting-endtype');
+      for (var e = 0; e < endBtns.length; e++) {
+        endBtns[e].onclick = function() {
+          updateHostSetting('tournamentEndType', this.getAttribute('data-end'));
+        };
+      }
 
       var cardBtns = document.querySelectorAll('.btn-setting-cards');
       for (var i = 0; i < cardBtns.length; i++) {
