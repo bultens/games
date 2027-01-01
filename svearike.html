@@ -265,6 +265,27 @@
             background: rgba(217, 179, 108, 0.4);
             border-radius: 9999px;
         }
+
+        /* Bred TV-lobby med Flexbox så att QR-kod och spelare alltid ligger sida vid sida på TV */
+        .tv-lobby-card {
+            width: 92vw;
+            max-width: 1080px;
+        }
+        .tv-lobby-layout {
+            display: flex;
+            flex-direction: row;
+            align-items: stretch;
+            gap: 24px;
+        }
+        .tv-lobby-col {
+            flex: 1 1 0%;
+            min-width: 0;
+        }
+        @media (max-width: 719px) {
+            .tv-lobby-layout {
+                flex-direction: column;
+            }
+        }
     </style>
 </head>
 <body class="text-slate-100">
@@ -472,7 +493,7 @@
                     </svg>
                 </div>
                 <h1 class="font-medieval text-3xl sm:text-4xl font-extrabold text-amber-300 tracking-wide">Svea Rike</h1>
-                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v2.2</span></p>
+                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v2.3</span></p>
             </div>
 
             <!-- Lägesväljare (Flikar) -->
@@ -589,40 +610,40 @@
 
     <!-- TV-LOBBYMODAL: Visar rumskod, QR-kod & anslutna spelare -->
     <div id="tvLobbyModal" class="hidden tv-modal-overlay fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
-        <div class="glass-panel rounded-3xl max-w-3xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto custom-scroll border-amber-400/50">
-            <div class="flex items-center justify-between mb-5">
+        <div class="glass-panel tv-lobby-card rounded-3xl p-5 sm:p-7 max-h-[92vh] overflow-y-auto custom-scroll border-amber-400/50">
+            <div class="flex items-center justify-between mb-4">
                 <div>
-                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v2.2</span></span>
+                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v2.3</span></span>
                     <h2 class="font-medieval text-2xl sm:text-3xl font-extrabold text-white">Anslut med mobilerna</h2>
                 </div>
                 <button onclick="leaveRoomToMenu()" class="game-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-rose-400 text-xs font-semibold">Avbryt</button>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center mb-6">
+            <div class="tv-lobby-layout">
                 <!-- Vänster: Rumskod & QR -->
-                <div class="bg-slate-900/80 border border-amber-400/30 rounded-2xl p-5 flex flex-col items-center text-center">
+                <div class="tv-lobby-col bg-slate-900/80 border border-amber-400/30 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center">
                     <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Rumskod</span>
-                    <div id="tvLobbyCode" class="font-mono text-5xl font-extrabold tracking-[0.25em] text-amber-300 my-2 pl-2">----</div>
-                    <div id="tvQrContainer" class="bg-white p-4 rounded-2xl my-2 shadow-lg" style="background:#ffffff; padding:16px; display:inline-block;"></div>
+                    <div id="tvLobbyCode" class="font-mono text-5xl font-extrabold tracking-[0.25em] text-amber-300 my-1.5 pl-2">----</div>
+                    <div id="tvQrContainer" class="bg-white p-4 rounded-2xl my-2 shadow-lg" style="background:#ffffff; padding:14px; display:inline-block;"></div>
                     <p id="tvQrHint" class="text-[11px] text-slate-400 mt-1">Skanna med mobilen eller skriv in koden</p>
-                    <button onclick="copyRoomJoinLink()" class="game-btn mt-3 px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-amber-200">
+                    <button onclick="copyRoomJoinLink()" class="game-btn mt-2.5 px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-amber-200">
                         📋 Kopiera länk / kod
                     </button>
                 </div>
 
-                <!-- Höger: Anslutna spelare -->
-                <div class="flex flex-col h-full justify-between">
+                <!-- Höger: Anslutna spelare & startknapp -->
+                <div class="tv-lobby-col bg-slate-900/60 border border-slate-700/70 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <span class="text-xs uppercase tracking-wider text-amber-300 font-bold">Anslutna spelare</span>
                             <span id="tvLobbyPlayerCount" class="text-xs text-slate-400 font-semibold">0 / 5</span>
                         </div>
-                        <div class="mb-2.5 px-3 py-1.5 rounded-xl bg-slate-900/70 border border-amber-400/25 flex items-center justify-between text-xs">
+                        <div class="mb-3 px-3 py-2 rounded-xl bg-slate-900/80 border border-amber-400/25 flex items-center justify-between text-xs sm:text-sm">
                             <span class="text-slate-400">Spellängd:</span>
                             <span id="tvLobbyDeckInfo" class="font-bold text-amber-300">🏰 Klassiskt (72 brickor)</span>
                         </div>
-                        <div id="tvLobbyPlayers" class="space-y-2 min-h-[140px]">
-                            <p class="text-sm text-slate-400 italic py-4 text-center">Väntar på att spelare ska ansluta...</p>
+                        <div id="tvLobbyPlayers" class="space-y-2 min-h-[160px]">
+                            <p class="text-sm text-slate-400 italic py-6 text-center">Väntar på att spelare ska ansluta...</p>
                         </div>
                     </div>
 
@@ -2933,68 +2954,70 @@
             c.restore();
         }
 
-        function traceRoadSegment(c, dirs, s) {
+        function fillRoadSegment(c, dirs, s, width, color) {
             var hs = s / 2;
-            var pad = 2; // Liten marginal så kanten klipps skarvlöst
-            var edgePts = [
-                { x: 0, y: -hs - pad },
-                { x: hs + pad, y: 0 },
-                { x: 0, y: hs + pad },
-                { x: -hs - pad, y: 0 }
-            ];
+            var hw = width / 2;
+            var pad = 2; // Liten marginal så brickkanten klipps skarvlöst
+            c.save();
+            c.fillStyle = color;
 
-            c.beginPath();
             if (dirs.length === 1) {
-                var p0 = edgePts[dirs[0]];
-                c.moveTo(p0.x, p0.y);
-                c.lineTo(0, 0);
+                // Väg från en kant in till centrum (t.ex. kloster eller korsning)
+                c.rotate(dirs[0] * Math.PI / 2);
+                c.fillRect(-hw, -hs - pad, width, hs + pad + hw * 0.4);
             } else if (dirs.length === 2) {
                 var a = dirs[0], b = dirs[1];
                 if ((a + 2) % 4 === b) {
-                    // Rak väg kant-till-kant
-                    var p1 = edgePts[a];
-                    var p2 = edgePts[b];
-                    c.moveTo(p1.x, p1.y);
-                    c.lineTo(p2.x, p2.y);
+                    // Rak väg kant-till-kant (ren rektangel utan stroke)
+                    if (a === 1 || a === 3) c.rotate(Math.PI / 2);
+                    c.fillRect(-hw, -hs - pad, width, s + pad * 2);
                 } else {
-                    // Mjuk 90-graders cirkelbåge (kubisk Bezier, helt vinkelrät mot båda kanter)
+                    // 90-graders kurva som helt ifylld polygon-båge (eliminerar Samsung TV:s kurv-blödning)
                     var rot = 0;
                     if ((a === 0 && b === 1) || (a === 1 && b === 0)) rot = 0;
                     else if ((a === 1 && b === 2) || (a === 2 && b === 1)) rot = 1;
                     else if ((a === 2 && b === 3) || (a === 3 && b === 2)) rot = 2;
                     else rot = 3;
 
-                    var k = 0.55228475 * hs;
-                    c.save();
                     c.rotate(rot * Math.PI / 2);
-                    c.moveTo(0, -hs);
-                    c.bezierCurveTo(0, -hs + k, hs - k, 0, hs, 0);
-                    c.restore();
+                    var rOut = hs + hw;
+                    var rIn = Math.max(1, hs - hw);
+                    var steps = 16;
+                    var i, ang;
+
+                    c.beginPath();
+                    c.moveTo(-hw, -hs - pad);
+                    for (i = 0; i <= steps; i++) {
+                        ang = Math.PI - (i / steps) * (Math.PI / 2);
+                        c.lineTo(hs + Math.cos(ang) * rOut, -hs + Math.sin(ang) * rOut);
+                    }
+                    c.lineTo(hs + pad, hw);
+                    c.lineTo(hs + pad, -hw);
+                    for (i = steps; i >= 0; i--) {
+                        ang = Math.PI - (i / steps) * (Math.PI / 2);
+                        c.lineTo(hs + Math.cos(ang) * rIn, -hs + Math.sin(ang) * rIn);
+                    }
+                    c.lineTo(hw, -hs - pad);
+                    c.closePath();
+                    c.fill();
                 }
             }
+            c.restore();
         }
 
         function drawRoads(c, roadGroups, s) {
             if (!roadGroups || roadGroups.length === 0) return;
 
-            function strokeAll(width, color) {
-                c.save();
-                c.lineWidth = width;
-                c.strokeStyle = color;
-                c.lineCap = 'round';
-                c.lineJoin = 'round';
-                if (c.setLineDash) c.setLineDash([]);
+            function fillAll(width, color) {
                 for (var i = 0; i < roadGroups.length; i++) {
-                    traceRoadSegment(c, roadGroups[i], s);
-                    c.stroke();
+                    fillRoadSegment(c, roadGroups[i], s, width, color);
                 }
-                c.restore();
             }
 
-            // Tre rena lager (mörk jordkant -> varm grusväg -> ljus mittgång) utan hackiga streck
-            strokeAll(s * 0.22, '#5c4a36');
-            strokeAll(s * 0.155, '#dfd1b3');
-            strokeAll(s * 0.055, '#f0e7d2');
+            // Tre helt ifyllda lager (mörk jordkant -> varm grusväg -> ljus mittgång) utan tjocka kurv-strokes
+            fillAll(s * 0.22, '#5c4a36');
+            fillAll(s * 0.155, '#dfd1b3');
+            fillAll(s * 0.055, '#f0e7d2');
 
             // Tydlig medeltida bykorsning om 3 eller 4 vägar möts
             if (roadGroups.length >= 3) {
