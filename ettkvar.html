@@ -349,6 +349,73 @@
       transform: translateY(6px);
       cursor: not-allowed;
     }
+    .mobile-hand-card.selected {
+      transform: translateY(-22px);
+      box-shadow: 0 12px 26px rgba(34, 197, 94, 0.55), 0 0 0 3px #22c55e;
+      z-index: 20;
+    }
+
+    .ek-order-badge {
+      position: absolute;
+      top: -11px;
+      right: -8px;
+      z-index: 30;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background-color: #22c55e;
+      color: #052e16;
+      border: 2px solid #ffffff;
+      font-size: 14px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Mobilvarning när annan spelare har 1 kort kvar */
+    #mobile-one-left-bar {
+      background-color: #dc2626;
+      background-image: linear-gradient(90deg, #b91c1c 0%, #ef4444 50%, #b91c1c 100%);
+      color: #ffffff;
+      border-bottom: 2px solid #facc15;
+      text-align: center;
+      font-weight: 900;
+      font-size: 13px;
+      padding: 5px 12px;
+      letter-spacing: 0.5px;
+      animation: pulseDanger 1.2s infinite;
+    }
+
+    .btn-success {
+      background-color: #22c55e;
+      color: #052e16;
+      font-weight: 900;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    .btn-success:active { transform: scale(0.96); }
+
+    .btn-order {
+      background-color: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      width: 30px;
+      height: 28px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-order:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
 
     /* Spelarplatser på TV */
     .tv-seat {
@@ -546,6 +613,7 @@
           <div class="flex items-center justify-between text-sm text-gray-300 mb-2">
             <span>Startkort: <strong id="tv-setting-cards" style="color:#facc15;">7</strong></span>
             <span>Stapla +2/+4: <strong id="tv-setting-stack" style="color:#facc15;">På</strong></span>
+            <span>Startar: <strong id="tv-setting-starter" style="color:#facc15;">🎲 Slump</strong></span>
           </div>
           <div id="tv-lobby-hint" class="text-center text-sm font-semibold py-2 rounded-lg" style="background-color: rgba(250,204,21,0.12); color: #fde047;">
             Första mobilen som ansluter blir 👑 Spelledare och startar spelet.
@@ -677,7 +745,10 @@
       </div>
 
       <div class="mb-4">
-        <div class="text-xs font-bold uppercase text-gray-400 mb-2">Spelare i rummet (<span id="mobile-lobby-count">0</span>/6)</div>
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-xs font-bold uppercase text-gray-400">Spelordning (<span id="mobile-lobby-count">0</span>/6)</div>
+          <div id="mobile-order-hint" class="hidden-view text-xs text-gray-400">Använd ▲/▼ för ordning</div>
+        </div>
         <div id="mobile-lobby-players" class="space-y-1.5 text-sm"></div>
       </div>
 
@@ -691,9 +762,13 @@
             <button class="btn-setting-cards btn-secondary px-3 py-1 text-sm" data-val="9">9</button>
           </div>
         </div>
-        <div class="flex items-center justify-between mb-5">
+        <div class="flex items-center justify-between mb-3">
           <span class="text-sm font-bold text-gray-200">Stapla +2 / +4</span>
           <button id="btn-toggle-stack" class="btn-secondary px-4 py-1 text-sm">På</button>
+        </div>
+        <div class="flex items-center justify-between mb-5">
+          <span class="text-sm font-bold text-gray-200">Vem startar</span>
+          <button id="btn-cycle-starter" class="btn-secondary px-3 py-1 text-sm">🎲 Slump</button>
         </div>
         <button id="btn-host-start" class="btn-primary w-full py-3.5 text-lg">
           Starta spelet!
@@ -725,12 +800,21 @@
         </div>
       </div>
 
-      <div class="flex items-center" style="gap: 10px;">
+      <div class="flex items-center" style="gap: 8px;">
+        <button id="btn-mobile-clear-selected" class="hidden-view btn-secondary px-3 py-2 text-xs">✕</button>
+        <button id="btn-mobile-play-selected" class="hidden-view btn-success px-4 py-2 text-sm">
+          Lägg kort
+        </button>
         <span id="mobile-hand-count" class="text-xs font-bold px-2.5 py-1 rounded-lg" style="background-color: #1e293b; color: #cbd5e1;">7 kort</span>
         <button id="btn-mobile-draw" class="btn-primary px-4 py-2 text-sm">
           Dra kort
         </button>
       </div>
+    </div>
+
+    <!-- Varningsremsa på mobilen när någon annan har 1 kort kvar -->
+    <div id="mobile-one-left-bar" class="hidden-view">
+      ⚠️ VARNING: Någon har bara ETT KVAR!
     </div>
 
     <!-- Korthand (horisontell solfjäder) -->
@@ -820,7 +904,8 @@
     var currentRoomId = null;
     var roomUnsubscribe = null;
     var latestRoomData = null;
-    var pendingWildCardId = null;
+    var pendingWildCardIds = null;
+    var selectedCardIds = [];
     var lastOneLeftAlertTs = 0;
     var oneLeftBannerTimer = null;
     var ignorePortraitWarning = false;
@@ -1097,14 +1182,17 @@
       return colorName + ' ' + card.v;
     }
 
-    function renderCardHtml(card, sizeClass, extraClass) {
+    function renderCardHtml(card, sizeClass, extraClass, orderNum) {
       var sym = getCardSymbol(card.v);
       var suit = COLOR_SUITS[card.c] || '✦';
       var cls = 'ek-card card-' + card.c;
       if (sizeClass) cls += ' ' + sizeClass;
       if (extraClass) cls += ' ' + extraClass;
 
+      var badgeHtml = orderNum ? '<div class="ek-order-badge">' + orderNum + '</div>' : '';
+
       return '<div class="' + cls + '" data-card-id="' + escapeHtml(card.id) + '">' +
+               badgeHtml +
                '<div class="ek-card-inner">' +
                  '<div class="ek-card-oval"></div>' +
                  '<div class="ek-corner-tl">' + sym + '<span class="ek-suit-mini">' + suit + '</span></div>' +
@@ -1112,6 +1200,43 @@
                  '<div class="ek-corner-br">' + sym + '<span class="ek-suit-mini">' + suit + '</span></div>' +
                '</div>' +
              '</div>';
+    }
+
+    function hasAnyPlayableCard(hand, room) {
+      if (!hand) return false;
+      for (var i = 0; i < hand.length; i++) {
+        if (canPlayCard(hand[i], room)) return true;
+      }
+      return false;
+    }
+
+    function countSameValueInHand(hand, val) {
+      var count = 0;
+      if (!hand) return 0;
+      for (var i = 0; i < hand.length; i++) {
+        if (hand[i].v === val) count++;
+      }
+      return count;
+    }
+
+    function findCardById(hand, id) {
+      if (!hand) return null;
+      for (var i = 0; i < hand.length; i++) {
+        if (hand[i].id === id) return hand[i];
+      }
+      return null;
+    }
+
+    function getStarterLabel(room) {
+      var starterUid = room.settings && room.settings.startingPlayerUid ? room.settings.startingPlayerUid : 'random';
+      if (starterUid === 'random') return '🎲 Slump';
+      var players = room.players || [];
+      for (var i = 0; i < players.length; i++) {
+        if (players[i].uid === starterUid) {
+          return escapeHtml(players[i].name);
+        }
+      }
+      return '🎲 Slump';
     }
 
     function canPlayCard(card, room) {
@@ -1188,7 +1313,8 @@
         hostUid: null,
         settings: {
           startingCards: 7,
-          stackDraw: true
+          stackDraw: true,
+          startingPlayerUid: 'random'
         },
         players: [],
         deck: [],
@@ -1196,6 +1322,7 @@
         activeColor: 'red',
         currentTurnIndex: 0,
         direction: 1,
+        drawsThisTurn: 0,
         pendingDraw: 0,
         pendingDrawType: null,
         lastAction: 'Väntar på spelare...',
@@ -1346,8 +1473,8 @@
       roomUnsubscribe = getRoomRef(code).onSnapshot(function(doc) {
         if (!doc.exists) {
           if (currentMode === 'mobile') {
-            alert('TV-rummet stängdes.');
             openMobileJoin('');
+            showJoinError('TV-rummet stängdes.');
           }
           return;
         }
@@ -1381,6 +1508,7 @@
       $('tv-lobby-count').innerHTML = players.length + ' / 6';
       $('tv-setting-cards').innerHTML = room.settings ? room.settings.startingCards : 7;
       $('tv-setting-stack').innerHTML = (room.settings && room.settings.stackDraw) ? 'På' : 'Av';
+      $('tv-setting-starter').innerHTML = getStarterLabel(room);
 
       var listEl = $('tv-lobby-players');
       if (players.length === 0) {
@@ -1393,7 +1521,7 @@
         var p = players[i];
         var crown = p.isHost ? '<span style="color:#facc15;margin-right:6px;">👑</span>' : '';
         html += '<div class="flex items-center justify-between px-4 py-3 rounded-xl" style="background-color: rgba(15,23,42,0.7); border: 1px solid #334155;">' +
-                  '<div class="font-bold text-lg">' + crown + escapeHtml(p.name) + '</div>' +
+                  '<div class="font-bold text-lg"><span class="text-gray-400 mr-2">' + (i + 1) + '.</span>' + crown + escapeHtml(p.name) + '</div>' +
                   '<div class="text-xs font-bold uppercase px-2 py-1 rounded" style="background-color:#16a34a;color:#fff;">Redo</div>' +
                 '</div>';
       }
@@ -1537,19 +1665,47 @@
 
       setVisible($('mobile-host-badge'), myPlayer.isHost);
       setVisible($('mobile-host-controls'), myPlayer.isHost);
+      setVisible($('mobile-order-hint'), myPlayer.isHost && players.length > 1);
       setVisible($('mobile-guest-wait'), !myPlayer.isHost);
 
       var html = '';
       for (var i = 0; i < players.length; i++) {
         var p = players[i];
+        var orderControls = '';
+        if (myPlayer.isHost && players.length > 1) {
+          orderControls = '<div class="flex items-center" style="gap: 4px;">' +
+                            '<button class="btn-order btn-move-up" data-idx="' + i + '"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+                            '<button class="btn-order btn-move-down" data-idx="' + i + '"' + (i === players.length - 1 ? ' disabled' : '') + '>▼</button>' +
+                          '</div>';
+        }
         html += '<div class="flex items-center justify-between px-3 py-2 rounded-lg" style="background-color: rgba(15,23,42,0.65);">' +
-                  '<span class="font-bold">' + (p.isHost ? '👑 ' : '') + escapeHtml(p.name) + '</span>' +
-                  (p.uid === currentUser.uid ? '<span class="text-xs" style="color:#facc15;">(Du)</span>' : '') +
+                  '<div class="flex items-center" style="gap: 6px;">' +
+                    '<span class="text-xs font-bold text-gray-400">' + (i + 1) + '.</span>' +
+                    '<span class="font-bold">' + (p.isHost ? '👑 ' : '') + escapeHtml(p.name) + '</span>' +
+                    (p.uid === currentUser.uid ? '<span class="text-xs" style="color:#facc15;">(Du)</span>' : '') +
+                  '</div>' +
+                  orderControls +
                 '</div>';
       }
-      $('mobile-lobby-players').innerHTML = html;
+      var listEl = $('mobile-lobby-players');
+      listEl.innerHTML = html;
 
       if (myPlayer.isHost) {
+        var upBtns = listEl.querySelectorAll('.btn-move-up');
+        for (var u = 0; u < upBtns.length; u++) {
+          upBtns[u].onclick = function() {
+            var idx = parseInt(this.getAttribute('data-idx'), 10);
+            movePlayerOrder(idx, -1);
+          };
+        }
+        var downBtns = listEl.querySelectorAll('.btn-move-down');
+        for (var d = 0; d < downBtns.length; d++) {
+          downBtns[d].onclick = function() {
+            var idx = parseInt(this.getAttribute('data-idx'), 10);
+            movePlayerOrder(idx, 1);
+          };
+        }
+
         var startCards = room.settings ? room.settings.startingCards : 7;
         var cardBtns = document.querySelectorAll('.btn-setting-cards');
         for (var b = 0; b < cardBtns.length; b++) {
@@ -1567,6 +1723,8 @@
         stackBtn.innerHTML = stackOn ? 'På' : 'Av';
         stackBtn.style.backgroundColor = stackOn ? '#16a34a' : '#334155';
 
+        $('btn-cycle-starter').innerHTML = getStarterLabel(room);
+
         var startBtn = $('btn-host-start');
         startBtn.disabled = players.length < 2;
         $('host-start-hint').innerHTML = players.length < 2
@@ -1578,6 +1736,43 @@
     function renderMobileGame(room, myPlayer, myIndex) {
       var isMyTurn = room.currentTurnIndex === myIndex;
       var activePlayer = room.players[room.currentTurnIndex];
+      var drawsThisTurn = room.drawsThisTurn || 0;
+
+      if (!isMyTurn) {
+        selectedCardIds = [];
+      } else {
+        /* Rensa bort valda kort som ev. inte längre finns på handen */
+        var validSel = [];
+        for (var s = 0; s < selectedCardIds.length; s++) {
+          if (findCardById(myPlayer.hand, selectedCardIds[s])) {
+            validSel.push(selectedCardIds[s]);
+          }
+        }
+        selectedCardIds = validSel;
+      }
+
+      /* Varning i mobilen när någon ANNAN spelare har 1 kort kvar */
+      var dangerNames = [];
+      for (var p = 0; p < room.players.length; p++) {
+        var pl = room.players[p];
+        if (pl.uid !== currentUser.uid && pl.hand && pl.hand.length === 1) {
+          dangerNames.push(pl.name);
+        }
+      }
+      var warnBar = $('mobile-one-left-bar');
+      if (dangerNames.length > 0) {
+        warnBar.innerHTML = '⚠️ VARNING: ' + escapeHtml(dangerNames.join(', ')) + ' har bara ETT KVAR!';
+        setVisible(warnBar, true);
+      } else {
+        setVisible(warnBar, false);
+      }
+
+      if (room.oneLeftAlert && room.oneLeftAlert.ts && room.oneLeftAlert.ts > lastOneLeftAlertTs) {
+        lastOneLeftAlertTs = room.oneLeftAlert.ts;
+        if (room.oneLeftAlert.uid !== currentUser.uid) {
+          playAlertBeep();
+        }
+      }
 
       $('mobile-game-me').innerHTML = escapeHtml(myPlayer.name);
       $('mobile-hand-count').innerHTML = myPlayer.hand.length + ' kort';
@@ -1593,11 +1788,20 @@
 
       var statusEl = $('mobile-turn-status');
       if (isMyTurn) {
-        if (room.pendingDraw > 0) {
+        if (selectedCardIds.length > 0) {
+          statusEl.innerHTML = 'Välj fler med samma valör i önskad ordning, eller tryck Lägg!';
+          statusEl.style.color = '#86efac';
+        } else if (room.pendingDraw > 0) {
           statusEl.innerHTML = 'DIN TUR – Lägg +' + (room.pendingDrawType === '+4' ? '4' : '2/+4') + ' eller dra ' + room.pendingDraw + '!';
           statusEl.style.color = '#fca5a5';
+        } else if (drawsThisTurn >= 3) {
+          statusEl.innerHTML = 'DIN TUR – 3/3 dragna: lägg ett kort eller passa!';
+          statusEl.style.color = '#facc15';
+        } else if (drawsThisTurn > 0) {
+          statusEl.innerHTML = 'DIN TUR – Lägg kort eller dra fler (' + drawsThisTurn + '/3)!';
+          statusEl.style.color = '#facc15';
         } else {
-          statusEl.innerHTML = 'DIN TUR – Välj ett kort att lägga!';
+          statusEl.innerHTML = 'DIN TUR – Välj kort att lägga!';
           statusEl.style.color = '#facc15';
         }
       } else {
@@ -1605,25 +1809,59 @@
         statusEl.style.color = '#94a3b8';
       }
 
+      /* Knappar för flerkorts-val */
+      var playSelBtn = $('btn-mobile-play-selected');
+      var clearSelBtn = $('btn-mobile-clear-selected');
+      if (isMyTurn && selectedCardIds.length > 0) {
+        playSelBtn.innerHTML = 'Lägg ' + selectedCardIds.length + ' kort';
+        playSelBtn.disabled = isProcessingMove;
+        setVisible(playSelBtn, true);
+        setVisible(clearSelBtn, true);
+      } else {
+        setVisible(playSelBtn, false);
+        setVisible(clearSelBtn, false);
+      }
+
+      /* Dra-knapp / Passa-knapp */
       var drawBtn = $('btn-mobile-draw');
-      drawBtn.disabled = !isMyTurn || isProcessingMove;
+      drawBtn.disabled = !isMyTurn || isProcessingMove || selectedCardIds.length > 0;
       if (isMyTurn && room.pendingDraw > 0) {
         drawBtn.innerHTML = 'Dra +' + room.pendingDraw + ' kort';
         drawBtn.style.backgroundColor = '#ef4444';
         drawBtn.style.color = '#ffffff';
+      } else if (isMyTurn && drawsThisTurn >= 3) {
+        drawBtn.innerHTML = 'Passa tur';
+        drawBtn.style.backgroundColor = '#3b82f6';
+        drawBtn.style.color = '#ffffff';
+      } else if (isMyTurn && drawsThisTurn > 0) {
+        drawBtn.innerHTML = 'Dra (' + drawsThisTurn + '/3)';
+        drawBtn.style.backgroundColor = '#eab308';
+        drawBtn.style.color = '#0f172a';
       } else {
         drawBtn.innerHTML = 'Dra kort';
-        drawBtn.style.backgroundColor = isMyTurn ? '#eab308' : '#475569';
-        drawBtn.style.color = isMyTurn ? '#0f172a' : '#94a3b8';
+        drawBtn.style.backgroundColor = (isMyTurn && selectedCardIds.length === 0) ? '#eab308' : '#475569';
+        drawBtn.style.color = (isMyTurn && selectedCardIds.length === 0) ? '#0f172a' : '#94a3b8';
       }
 
+      var firstSelectedCard = selectedCardIds.length > 0 ? findCardById(myPlayer.hand, selectedCardIds[0]) : null;
       var sorted = sortHand(myPlayer.hand || []);
       var handHtml = '';
       for (var i = 0; i < sorted.length; i++) {
         var card = sorted[i];
-        var playable = isMyTurn && canPlayCard(card, room);
-        var extra = 'mobile-hand-card ' + (playable ? 'playable' : (isMyTurn ? 'unplayable' : ''));
-        handHtml += renderCardHtml(card, '', extra);
+        var selIdx = selectedCardIds.indexOf(card.id);
+        var orderNum = selIdx !== -1 ? (selIdx + 1) : 0;
+        var extra = 'mobile-hand-card ';
+
+        if (!isMyTurn) {
+          extra += '';
+        } else if (selIdx !== -1) {
+          extra += 'selected';
+        } else if (firstSelectedCard) {
+          extra += (card.v === firstSelectedCard.v) ? 'playable' : 'unplayable';
+        } else {
+          extra += canPlayCard(card, room) ? 'playable' : 'unplayable';
+        }
+        handHtml += renderCardHtml(card, '', extra, orderNum);
       }
       var scrollEl = $('mobile-hand-scroll');
       scrollEl.innerHTML = handHtml;
@@ -1645,13 +1883,42 @@
       if (!currentRoomId || !latestRoomData) return;
       var newSettings = {
         startingCards: latestRoomData.settings ? latestRoomData.settings.startingCards : 7,
-        stackDraw: latestRoomData.settings ? latestRoomData.settings.stackDraw : true
+        stackDraw: latestRoomData.settings ? latestRoomData.settings.stackDraw : true,
+        startingPlayerUid: (latestRoomData.settings && latestRoomData.settings.startingPlayerUid) ? latestRoomData.settings.startingPlayerUid : 'random'
       };
       newSettings[key] = val;
       getRoomRef(currentRoomId).update({
         settings: newSettings,
         updatedAt: new Date().getTime()
       });
+    }
+
+    function movePlayerOrder(index, delta) {
+      if (!currentRoomId || !latestRoomData || latestRoomData.status !== 'lobby') return;
+      var players = (latestRoomData.players || []).slice();
+      var target = index + delta;
+      if (target < 0 || target >= players.length) return;
+      var tmp = players[index];
+      players[index] = players[target];
+      players[target] = tmp;
+
+      getRoomRef(currentRoomId).update({
+        players: players,
+        updatedAt: new Date().getTime()
+      });
+    }
+
+    function cycleStartingPlayer() {
+      if (!currentRoomId || !latestRoomData) return;
+      var players = latestRoomData.players || [];
+      var curUid = (latestRoomData.settings && latestRoomData.settings.startingPlayerUid) ? latestRoomData.settings.startingPlayerUid : 'random';
+      var options = ['random'];
+      for (var i = 0; i < players.length; i++) {
+        options.push(players[i].uid);
+      }
+      var curIdx = options.indexOf(curUid);
+      var nextIdx = (curIdx + 1) % options.length;
+      updateHostSetting('startingPlayerUid', options[nextIdx]);
     }
 
     function startNewRound() {
@@ -1689,7 +1956,19 @@
       }
       if (!firstCard) firstCard = deck.pop();
 
-      var startIdx = Math.floor(Math.random() * updatedPlayers.length);
+      var starterUid = (latestRoomData.settings && latestRoomData.settings.startingPlayerUid) ? latestRoomData.settings.startingPlayerUid : 'random';
+      var startIdx = -1;
+      if (starterUid !== 'random') {
+        for (var s = 0; s < updatedPlayers.length; s++) {
+          if (updatedPlayers[s].uid === starterUid) {
+            startIdx = s;
+            break;
+          }
+        }
+      }
+      if (startIdx === -1) {
+        startIdx = Math.floor(Math.random() * updatedPlayers.length);
+      }
 
       getRoomRef(currentRoomId).update({
         status: 'playing',
@@ -1699,6 +1978,7 @@
         activeColor: firstCard.c === 'wild' ? 'red' : firstCard.c,
         currentTurnIndex: startIdx,
         direction: 1,
+        drawsThisTurn: 0,
         pendingDraw: 0,
         pendingDrawType: null,
         lastAction: 'Spelet startade! ' + updatedPlayers[startIdx].name + ' börjar.',
@@ -1725,25 +2005,66 @@
       if (!me || latestRoomData.currentTurnIndex !== me.index) return;
 
       var cardId = this.getAttribute('data-card-id');
-      var card = null;
-      for (var i = 0; i < me.player.hand.length; i++) {
-        if (me.player.hand[i].id === cardId) {
-          card = me.player.hand[i];
-          break;
-        }
-      }
-      if (!card || !canPlayCard(card, latestRoomData)) return;
+      var card = findCardById(me.player.hand, cardId);
+      if (!card) return;
 
-      if (card.c === 'wild') {
-        pendingWildCardId = card.id;
-        setVisible($('modal-color-picker'), true);
+      if (selectedCardIds.length === 0) {
+        if (!canPlayCard(card, latestRoomData)) return;
+
+        /* Har spelaren fler kort med samma valör -> gå in i val-läge för ordning */
+        if (countSameValueInHand(me.player.hand, card.v) > 1) {
+          selectedCardIds = [card.id];
+          renderMobileGame(latestRoomData, me.player, me.index);
+          return;
+        }
+
+        /* Endast ett kort av denna valör -> lägg direkt */
+        if (card.c === 'wild') {
+          pendingWildCardIds = [card.id];
+          setVisible($('modal-color-picker'), true);
+        } else {
+          executePlayCards([card.id], card.c);
+        }
       } else {
-        executePlayCard(card.id, card.c);
+        var existingIdx = selectedCardIds.indexOf(card.id);
+        if (existingIdx !== -1) {
+          if (existingIdx === 0) {
+            selectedCardIds = [];
+          } else {
+            selectedCardIds.splice(existingIdx, 1);
+          }
+          renderMobileGame(latestRoomData, me.player, me.index);
+          return;
+        }
+
+        var firstCard = findCardById(me.player.hand, selectedCardIds[0]);
+        if (firstCard && card.v === firstCard.v) {
+          selectedCardIds.push(card.id);
+          renderMobileGame(latestRoomData, me.player, me.index);
+        }
       }
     }
 
-    function executePlayCard(cardId, chosenColor) {
-      if (isProcessingMove || !currentRoomId) return;
+    function submitSelectedCards() {
+      if (isProcessingMove || !latestRoomData || selectedCardIds.length === 0) return;
+      var me = findMyPlayer(latestRoomData);
+      if (!me || latestRoomData.currentTurnIndex !== me.index) return;
+
+      var lastCard = findCardById(me.player.hand, selectedCardIds[selectedCardIds.length - 1]);
+      if (!lastCard) return;
+
+      var idsToPlay = selectedCardIds.slice();
+      if (lastCard.c === 'wild') {
+        pendingWildCardIds = idsToPlay;
+        setVisible($('modal-color-picker'), true);
+      } else {
+        selectedCardIds = [];
+        executePlayCards(idsToPlay, lastCard.c);
+      }
+    }
+
+    function executePlayCards(cardIds, chosenColor) {
+      if (isProcessingMove || !currentRoomId || !cardIds || cardIds.length === 0) return;
       isProcessingMove = true;
       var ref = getRoomRef(currentRoomId);
 
@@ -1757,27 +2078,49 @@
           var player = room.players[pIdx];
           if (!player || player.uid !== currentUser.uid) return;
 
-          var cardIdx = -1;
-          for (var i = 0; i < player.hand.length; i++) {
-            if (player.hand[i].id === cardId) {
-              cardIdx = i;
-              break;
+          /* Hämta och validera alla valda kort i exakt ordning */
+          var playedCards = [];
+          var usedIds = {};
+          for (var i = 0; i < cardIds.length; i++) {
+            var cid = cardIds[i];
+            if (usedIds[cid]) return;
+            var cObj = findCardById(player.hand, cid);
+            if (!cObj) return;
+            if (i === 0) {
+              if (!canPlayCard(cObj, room)) return;
+            } else {
+              if (cObj.v !== playedCards[0].v) return;
+            }
+            usedIds[cid] = true;
+            playedCards.push(cObj);
+          }
+
+          /* Ta bort korten ur handen och lägg i vald ordning på slänghögen */
+          var remainingHand = [];
+          for (var h = 0; h < player.hand.length; h++) {
+            if (!usedIds[player.hand[h].id]) {
+              remainingHand.push(player.hand[h]);
             }
           }
-          if (cardIdx === -1) return;
+          player.hand = remainingHand;
 
-          var card = player.hand[cardIdx];
-          if (!canPlayCard(card, room)) return;
+          var labels = [];
+          for (var k = 0; k < playedCards.length; k++) {
+            room.discardPile.push(playedCards[k]);
+            labels.push(getCardLabel(playedCards[k]));
+          }
 
-          player.hand.splice(cardIdx, 1);
-          room.discardPile.push(card);
-          room.activeColor = card.c === 'wild' ? chosenColor : card.c;
+          var count = playedCards.length;
+          var lastCard = playedCards[count - 1];
+          room.activeColor = lastCard.c === 'wild' ? chosenColor : lastCard.c;
 
           var pLen = room.players.length;
           var nextDir = room.direction;
           var step = 1;
-          var actionText = player.name + ' lade ' + getCardLabel(card);
-          if (card.c === 'wild') {
+          var actionText = count === 1
+            ? (player.name + ' lade ' + labels[0])
+            : (player.name + ' lade ' + count + ' kort: ' + labels.join(' → '));
+          if (lastCard.c === 'wild') {
             actionText += ' (valde ' + COLOR_NAMES[chosenColor] + ')';
           }
 
@@ -1786,6 +2129,7 @@
               players: room.players,
               discardPile: room.discardPile,
               activeColor: room.activeColor,
+              drawsThisTurn: 0,
               status: 'finished',
               winner: { uid: player.uid, name: player.name },
               lastAction: player.name + ' lade sitt sista kort och VANN!',
@@ -1803,23 +2147,28 @@
             };
           }
 
-          if (card.v === 'reverse') {
+          if (lastCard.v === 'reverse') {
             if (pLen === 2) {
               step = 2;
               actionText += ' – får lägga igen!';
             } else {
-              nextDir = nextDir * -1;
-              actionText += ' – spelriktningen vände!';
+              if (count % 2 === 1) {
+                nextDir = nextDir * -1;
+                actionText += ' – spelriktningen vände!';
+              } else {
+                actionText += ' – dubbel vändning!';
+              }
             }
-          } else if (card.v === 'skip') {
-            var skipped = room.players[getNextIndex(pIdx, nextDir, pLen, 1)];
-            step = 2;
-            actionText += ' – ' + skipped.name + ' hoppas över!';
-          } else if (card.v === '+2' || card.v === '+4') {
-            var amount = card.v === '+4' ? 4 : 2;
+          } else if (lastCard.v === 'skip') {
+            step = 1 + count;
+            actionText += count === 1
+              ? (' – ' + room.players[getNextIndex(pIdx, nextDir, pLen, 1)].name + ' hoppas över!')
+              : (' – ' + count + ' spelare hoppas över!');
+          } else if (lastCard.v === '+2' || lastCard.v === '+4') {
+            var amount = (lastCard.v === '+4' ? 4 : 2) * count;
             if (room.settings && room.settings.stackDraw) {
               room.pendingDraw = (room.pendingDraw || 0) + amount;
-              room.pendingDrawType = card.v;
+              room.pendingDrawType = lastCard.v;
               actionText += ' (totalt +' + room.pendingDraw + ' på bordet!)';
             } else {
               var victimIdx = getNextIndex(pIdx, nextDir, pLen, 1);
@@ -1841,6 +2190,7 @@
             activeColor: room.activeColor,
             direction: nextDir,
             currentTurnIndex: nextTurnIdx,
+            drawsThisTurn: 0,
             pendingDraw: room.pendingDraw || 0,
             pendingDrawType: room.pendingDraw > 0 ? room.pendingDrawType : null,
             lastAction: actionText,
@@ -1859,6 +2209,7 @@
     function executeDrawCard() {
       if (isProcessingMove || !currentRoomId) return;
       isProcessingMove = true;
+      selectedCardIds = [];
       var ref = getRoomRef(currentRoomId);
 
       db.runTransaction(function(tx) {
@@ -1871,27 +2222,81 @@
           var player = room.players[pIdx];
           if (!player || player.uid !== currentUser.uid) return;
 
-          var countToDraw = room.pendingDraw > 0 ? room.pendingDraw : 1;
-          var drawn = drawFromDeck(room.deck, room.discardPile, countToDraw);
-          for (var i = 0; i < drawn.length; i++) {
-            player.hand.push(drawn[i]);
+          var nextTurnIdx = getNextIndex(pIdx, room.direction, room.players.length, 1);
+
+          /* Fall 1: Straffkort (+2/+4) – dra alla och skicka turen vidare */
+          if (room.pendingDraw > 0) {
+            var penaltyDrawn = drawFromDeck(room.deck, room.discardPile, room.pendingDraw);
+            for (var i = 0; i < penaltyDrawn.length; i++) {
+              player.hand.push(penaltyDrawn[i]);
+            }
+            tx.update(ref, {
+              players: room.players,
+              deck: room.deck,
+              discardPile: room.discardPile,
+              currentTurnIndex: nextTurnIdx,
+              drawsThisTurn: 0,
+              pendingDraw: 0,
+              pendingDrawType: null,
+              lastAction: player.name + ' tog ' + penaltyDrawn.length + ' straffkort.',
+              updatedAt: new Date().getTime()
+            });
+            return;
           }
 
-          var nextTurnIdx = getNextIndex(pIdx, room.direction, room.players.length, 1);
-          var actionText = countToDraw > 1
-            ? player.name + ' tog ' + drawn.length + ' straffkort.'
-            : player.name + ' drog ett kort.';
+          /* Fall 2: Redan dragit 3 kort och väljer att passa turen */
+          var drawsSoFar = room.drawsThisTurn || 0;
+          if (drawsSoFar >= 3) {
+            tx.update(ref, {
+              currentTurnIndex: nextTurnIdx,
+              drawsThisTurn: 0,
+              lastAction: player.name + ' passade turen.',
+              updatedAt: new Date().getTime()
+            });
+            return;
+          }
 
-          tx.update(ref, {
-            players: room.players,
-            deck: room.deck,
-            discardPile: room.discardPile,
-            currentTurnIndex: nextTurnIdx,
-            pendingDraw: 0,
-            pendingDrawType: null,
-            lastAction: actionText,
-            updatedAt: new Date().getTime()
-          });
+          /* Fall 3: Vanligt drag (1 av max 3) */
+          var drawn = drawFromDeck(room.deck, room.discardPile, 1);
+          for (var j = 0; j < drawn.length; j++) {
+            player.hand.push(drawn[j]);
+          }
+          var newDraws = drawsSoFar + 1;
+
+          if (newDraws >= 3) {
+            if (hasAnyPlayableCard(player.hand, room)) {
+              /* Kan lägga efter 3:e draget – låt spelaren lägga eller passa */
+              tx.update(ref, {
+                players: room.players,
+                deck: room.deck,
+                discardPile: room.discardPile,
+                drawsThisTurn: 3,
+                lastAction: player.name + ' drog sitt 3:e kort – kan lägga eller passa!',
+                updatedAt: new Date().getTime()
+              });
+            } else {
+              /* Kan inte lägga efter 3:e draget – turen går över direkt */
+              tx.update(ref, {
+                players: room.players,
+                deck: room.deck,
+                discardPile: room.discardPile,
+                currentTurnIndex: nextTurnIdx,
+                drawsThisTurn: 0,
+                lastAction: player.name + ' drog 3 kort utan att kunna lägga – turen går vidare.',
+                updatedAt: new Date().getTime()
+              });
+            }
+          } else {
+            /* Drag 1 eller 2 – turen stannar kvar så spelaren kan lägga eller dra ett till */
+            tx.update(ref, {
+              players: room.players,
+              deck: room.deck,
+              discardPile: room.discardPile,
+              drawsThisTurn: newDraws,
+              lastAction: player.name + ' drog ett kort (' + newDraws + '/3).',
+              updatedAt: new Date().getTime()
+            });
+          }
         });
       }).then(function() {
         isProcessingMove = false;
@@ -1931,6 +2336,14 @@
       $('btn-mobile-play-again').onclick = startNewRound;
       $('btn-mobile-back-lobby').onclick = returnToLobby;
       $('btn-mobile-draw').onclick = executeDrawCard;
+      $('btn-mobile-play-selected').onclick = submitSelectedCards;
+      $('btn-mobile-clear-selected').onclick = function() {
+        selectedCardIds = [];
+        if (latestRoomData) {
+          var me = findMyPlayer(latestRoomData);
+          if (me) renderMobileGame(latestRoomData, me.player, me.index);
+        }
+      };
 
       var cardBtns = document.querySelectorAll('.btn-setting-cards');
       for (var i = 0; i < cardBtns.length; i++) {
@@ -1945,21 +2358,24 @@
         updateHostSetting('stackDraw', !cur);
       };
 
+      $('btn-cycle-starter').onclick = cycleStartingPlayer;
+
       var pickBtns = document.querySelectorAll('.btn-pick-color');
       for (var p = 0; p < pickBtns.length; p++) {
         pickBtns[p].onclick = function() {
           var col = this.getAttribute('data-color');
           setVisible($('modal-color-picker'), false);
-          if (pendingWildCardId) {
-            var cid = pendingWildCardId;
-            pendingWildCardId = null;
-            executePlayCard(cid, col);
+          if (pendingWildCardIds && pendingWildCardIds.length > 0) {
+            var cids = pendingWildCardIds.slice();
+            pendingWildCardIds = null;
+            selectedCardIds = [];
+            executePlayCards(cids, col);
           }
         };
       }
 
       $('btn-cancel-color').onclick = function() {
-        pendingWildCardId = null;
+        pendingWildCardIds = null;
         setVisible($('modal-color-picker'), false);
       };
 
