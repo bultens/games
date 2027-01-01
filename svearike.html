@@ -470,7 +470,11 @@
                             <span class="text-xs uppercase tracking-wider text-amber-300 font-bold">Anslutna spelare</span>
                             <span id="tvLobbyPlayerCount" class="text-xs text-slate-400 font-semibold">0 / 5</span>
                         </div>
-                        <div id="tvLobbyPlayers" class="space-y-2 min-h-[160px]">
+                        <div class="mb-2.5 px-3 py-1.5 rounded-xl bg-slate-900/70 border border-amber-400/25 flex items-center justify-between text-xs">
+                            <span class="text-slate-400">Spellängd:</span>
+                            <span id="tvLobbyDeckInfo" class="font-bold text-amber-300">🏰 Klassiskt (72 brickor)</span>
+                        </div>
+                        <div id="tvLobbyPlayers" class="space-y-2 min-h-[140px]">
                             <p class="text-sm text-slate-400 italic py-4 text-center">Väntar på att spelare ska ansluta...</p>
                         </div>
                     </div>
@@ -483,18 +487,40 @@
         </div>
     </div>
 
-    <!-- MOBIL VÄNTRUM-MODAL: Väntar på att TV:n startar -->
+    <!-- MOBIL VÄNTRUM-MODAL: Första spelaren blir Spelledare och väljer inställningar -->
     <div id="mobileWaitModal" class="hidden tv-modal-overlay fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
-        <div class="glass-panel rounded-3xl max-w-md w-full p-6 text-center border-amber-400/40">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 text-center border-amber-400/40 max-h-[92vh] overflow-y-auto custom-scroll">
             <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-800 border border-amber-400/40 text-3xl mb-3">📱</div>
-            <h2 class="font-medieval text-2xl font-extrabold text-amber-300">Ansluten till rum <span id="mobileWaitCode" class="font-mono">----</span></h2>
-            <p class="text-sm text-slate-300 mt-1 mb-4">När alla anslutit kan ni starta spelet härifrån eller på TV:n.</p>
+            <h2 class="font-medieval text-2xl font-extrabold text-amber-300">Rum <span id="mobileWaitCode" class="font-mono">----</span></h2>
+            <p id="mobileRoleSubtitle" class="text-sm text-slate-300 mt-1 mb-4">Ansluten till TV-spelet</p>
 
             <div id="mobileWaitPlayers" class="space-y-2 text-left mb-5"></div>
 
-            <button id="btnMobileStartGame" onclick="startGameFromMobile()" class="game-btn w-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600 text-slate-950 font-extrabold text-base py-3 rounded-xl shadow-xl mb-2.5">
-                Starta spelet på TV:n
-            </button>
+            <!-- Kontroller för Spelledaren (första spelaren som anslöt) -->
+            <div id="mobileHostControls" class="hidden space-y-3 mb-4 text-left bg-slate-900/70 border border-amber-400/30 rounded-2xl p-3.5">
+                <div class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
+                    <span>👑</span>
+                    <span>Du är Spelledare – välj spellängd</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="mobileModeQuick" onclick="setRoomDeckSize(36)" class="game-btn rounded-xl p-2.5 text-xs sm:text-sm font-semibold border border-slate-600 bg-slate-800/70 text-slate-300">
+                        ⚡ Snabbspel (36)
+                    </button>
+                    <button id="mobileModeFull" onclick="setRoomDeckSize(72)" class="game-btn rounded-xl p-2.5 text-xs sm:text-sm font-semibold border-2 border-amber-400 bg-amber-500/20 text-amber-200">
+                        🏰 Klassiskt (72)
+                    </button>
+                </div>
+                <button id="btnMobileStartGame" onclick="startGameFromMobile()" class="game-btn w-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600 text-slate-950 font-extrabold text-base py-3 rounded-xl shadow-xl">
+                    Starta spelet på TV:n
+                </button>
+            </div>
+
+            <!-- Information för övriga spelare (ej Spelledare) -->
+            <div id="mobileGuestWaitBox" class="hidden mb-4 bg-slate-900/60 border border-slate-700 rounded-2xl p-3.5 text-xs sm:text-sm text-slate-300">
+                <p id="mobileGuestWaitText">Väntar på att spelledaren ska starta spelet...</p>
+                <p class="mt-1.5 text-amber-300 font-semibold" id="mobileGuestDeckInfo">🏰 Klassiskt (72 brickor)</p>
+            </div>
+
             <button onclick="leaveRoomToMenu()" class="game-btn w-full bg-slate-700 text-slate-200 font-semibold py-2.5 rounded-xl text-sm">
                 Lämna rum
             </button>
@@ -689,19 +715,17 @@
     </script>
 
     <!-- ========================================================================
-         HUVUDSKRIPT: SPELMOTOR, GRAFIK, REGLER, KAMERA & TV/MOBIL-FLÖDE
+         HUVUDSKRIPT: SPELMOTOR, GRAFIK, REGLER, KAMERA & TV/MOBIL-FLÖDE (REN ES5)
          ======================================================================== -->
     <script>
-        /* Hjälpfunktioner för maximal Smart TV-kompatibilitet (utan spread/URLSearchParams) */
-        function setToArray(s) {
-            var arr = [];
-            s.forEach(function (v) { arr.push(v); });
-            return arr;
+        /* Hjälpfunktioner för 100 % Smart TV-kompatibilitet (ren ES5 utan let/const/=>/Set/Map) */
+        function toggleClass(el, cls, shouldHave) {
+            if (!el) return;
+            if (shouldHave) el.classList.add(cls);
+            else el.classList.remove(cls);
         }
-        function mapValuesToArray(m) {
-            var arr = [];
-            m.forEach(function (v) { arr.push(v); });
-            return arr;
+        function dist2D(dx, dy) {
+            return Math.sqrt(dx * dx + dy * dy);
         }
         function getQueryParam(name) {
             var q = window.location.search || '';
@@ -715,14 +739,14 @@
         }
         function isSmartTV() {
             var ua = navigator.userAgent || '';
-            return /Tizen|Web0S|WebOS|SmartTV|SMART-TV|BRAVIA|Android TV|AFTB|AFTM|AFTS|AFTN|CrKey|HbbTV|NetCast|Viera|Opera TV|AppleTV|Xbox|PlayStation/i.test(ua);
+            return /Tizen|Web0S|WebOS|SmartTV|SMART-TV|BRAVIA|Android TV|AFTB|AFTM|AFTS|AFTN|CrKey|HbbTV|NetCast|Viera|Opera TV|AppleTV|Xbox|PlayStation|TV Safari|Large Screen|NetTV|LG Browser|HISENSE/i.test(ua);
         }
 
         /* =====================================================================
            1. KONSTANTER, FÄRGER & 72 KLASSISKA BRICKOR
            ===================================================================== */
-        const TILE_SIZE = 120; // Basstorlek i världskoordinater (vektorgrafik)
-        const PLAYER_COLORS = [
+        var TILE_SIZE = 120; // Basstorlek i världskoordinater (vektorgrafik)
+        var PLAYER_COLORS = [
             { name: 'Röd',    hex: '#ef4444', dark: '#991b1b', light: '#fca5a5' },
             { name: 'Blå',    hex: '#3b82f6', dark: '#1e40af', light: '#93c5fd' },
             { name: 'Grön',   hex: '#10b981', dark: '#065f46', light: '#6ee7b7' },
@@ -730,13 +754,7 @@
             { name: 'Lila',   hex: '#a855f7', dark: '#581c87', light: '#d8b4fe' }
         ];
 
-        /**
-         * Definition av alla 24 unika bricktyper (totalt 72 brickor).
-         * edges: [Norr, Öst, Syd, Väst] -> 'F' (äng), 'R' (väg), 'C' (borg)
-         * cityGroups: vilka kanter (0-3) som hör ihop i samma borg
-         * roadGroups: vilka kanter (0-3) som hör ihop i samma väg
-         */
-        const TILE_DEFS = [
+        var TILE_DEFS = [
             { id: 'A', count: 2, edges: ['F','F','R','F'], cityGroups: [], roadGroups: [[2]], monastery: true, shield: false,
               name: 'Kloster vid väg', hint: '9 poäng när alla 8 rutor runt klostret är fyllda.' },
             { id: 'B', count: 4, edges: ['F','F','F','F'], cityGroups: [], roadGroups: [], monastery: true, shield: false,
@@ -787,69 +805,66 @@
               name: 'Fyrvägskorsning', hint: 'Fyra separata vägar möts och avslutas här.' }
         ];
 
-        const TILE_DEF_MAP = {};
+        var TILE_DEF_MAP = {};
         TILE_DEFS.forEach(function (t) { TILE_DEF_MAP[t.id] = t; });
 
         /* =====================================================================
            2. APPLIKATIONSTILLSTÅND (LOKALT, TV & MOBIL)
            ===================================================================== */
-        let appMode = 'LOCAL'; // 'LOCAL' | 'TV' | 'MOBILE'
-        let roomCode = null;
-        let myPlayerId = null; // Används i MOBILE-läge
-        let roomUnsubscribe = null;
-        let selectedDeckSize = 72;
-        let setupPlayers = [
+        var appMode = 'LOCAL'; // 'LOCAL' | 'TV' | 'MOBILE'
+        var roomCode = null;
+        var myPlayerId = null;
+        var roomUnsubscribe = null;
+        var selectedDeckSize = 72;
+        var setupPlayers = [
             { name: 'Spelare 1', colorIdx: 0 },
             { name: 'Spelare 2', colorIdx: 1 }
         ];
 
-        let state = {
-            status: 'menu', // 'menu' | 'lobby' | 'playing' | 'finished'
-            players: [],    // [{ id, name, colorIdx, score, meeples }]
-            board: {},      // "x,y": { x, y, typeId, rotation, meeple: null | { playerIdx, featureType, featureIdx } }
-            deck: [],       // ['U', 'V', ...]
+        var state = {
+            status: 'menu',
+            players: [],
+            board: {},
+            deck: [],
             currentPlayerIdx: 0,
             currentTileId: null,
             currentRotation: 0,
-            phase: 'place_tile', // 'place_tile' | 'place_meeple'
-            lastPlacedCoord: null, // { x, y }
-            scoreLog: [],   // [{ id, playerName, colorHex, points, label }]
+            phase: 'place_tile',
+            lastPlacedCoord: null,
+            scoreLog: [],
             lastEventId: 0
         };
 
-        // Temporär förhandsvisning på skärmen innan bekräftelse
-        let previewCoord = null; // { x, y }
-        let validMoves = [];     // [{ x, y, rotations: [0,1,...] }]
-        let meepleSpots = [];    // [{ featureType, featureIdx, rx, ry, label }]
-        let floatingTexts = [];  // [{ x, y, text, color, alpha, vy }]
-        let seenEventIds = new Set();
+        var previewCoord = null;
+        var validMoves = [];
+        var meepleSpots = [];
+        var floatingTexts = [];
+        var seenEventIds = {};
 
-        // Kamera & zoom
-        const cam = {
+        var cam = {
             x: 0, y: 0, zoom: 1.0,
             targetX: 0, targetY: 0, targetZoom: 1.0,
             autoZoom: true
         };
 
-        // Interaktion (mus & touch)
-        let isDragging = false;
-        let dragMoved = false;
-        let lastPointer = { x: 0, y: 0 };
-        let activeTouches = new Map();
-        let lastPinchDist = null;
-        let soundEnabled = true;
+        var isDragging = false;
+        var dragMoved = false;
+        var lastPointer = { x: 0, y: 0 };
+        var activeTouches = {};
+        var lastPinchDist = null;
+        var soundEnabled = true;
 
-        const canvas = document.getElementById('gameCanvas');
-        const ctx = canvas.getContext('2d');
-        const previewCanvas = document.getElementById('previewCanvas');
-        const previewCtx = previewCanvas.getContext('2d');
+        var canvas = document.getElementById('gameCanvas');
+        var ctx = canvas.getContext('2d');
+        var previewCanvas = document.getElementById('previewCanvas');
+        var previewCtx = previewCanvas.getContext('2d');
 
         /* =====================================================================
            3. LJUDMOTOR (TONE.JS - UTAN EXTERNA LJUDFILER)
            ===================================================================== */
-        let synthPlace = null;
-        let synthScore = null;
-        let synthClick = null;
+        var synthPlace = null;
+        var synthScore = null;
+        var synthClick = null;
 
         function initAudio() {
             if (synthPlace) return;
@@ -872,20 +887,19 @@
                     envelope: { attack: 0.002, decay: 0.05, sustain: 0, release: 0.05 }
                 }).toDestination();
                 synthClick.volume.value = -16;
-            } catch (e) {
-                console.warn('Kunde inte starta ljud:', e);
-            }
+            } catch (e) {}
         }
 
         function playSound(type) {
             if (!soundEnabled || typeof Tone === 'undefined') return;
             try {
-                if (Tone.context.state !== 'running') {
-                    Tone.start().catch(() => {});
+                if (Tone.context && Tone.context.state !== 'running') {
+                    var p = Tone.start();
+                    if (p && p.catch) p.catch(function () {});
                 }
                 initAudio();
                 if (!synthPlace) return;
-                const now = Tone.now();
+                var now = Tone.now();
                 if (type === 'place') {
                     synthPlace.triggerAttackRelease('G2', '16n', now);
                 } else if (type === 'rotate') {
@@ -897,49 +911,49 @@
                 } else if (type === 'win') {
                     synthScore.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '4n', now);
                 }
-            } catch (e) {
-                // Ignorera ljudfel om webbläsaren blockerar ljud
-            }
+            } catch (e) {}
         }
 
         function toggleSound() {
             soundEnabled = !soundEnabled;
-            document.getElementById('iconSoundOn').classList.toggle('hidden', !soundEnabled);
-            document.getElementById('iconSoundOff').classList.toggle('hidden', soundEnabled);
+            toggleClass(document.getElementById('iconSoundOn'), 'hidden', !soundEnabled);
+            toggleClass(document.getElementById('iconSoundOff'), 'hidden', soundEnabled);
         }
 
         /* =====================================================================
            4. HJÄLPFUNKTIONER FÖR BRICKOR, ROTATION & REGLER
            ===================================================================== */
         function getRotatedEdge(tileId, rotation, dir) {
-            const def = TILE_DEF_MAP[tileId];
+            var def = TILE_DEF_MAP[tileId];
             return def.edges[(dir - rotation + 4) % 4];
         }
 
         function getRotatedGroups(groups, rotation) {
-            return groups.map(g => g.map(d => (d + rotation) % 4));
+            return groups.map(function (g) {
+                return g.map(function (d) { return (d + rotation) % 4; });
+            });
         }
 
         function coordKey(x, y) {
-            return `${x},${y}`;
+            return x + ',' + y;
         }
 
-        const DIRS = [
-            { dx: 0, dy: -1, opp: 2 }, // 0: Norr
-            { dx: 1, dy: 0,  opp: 3 }, // 1: Öst
-            { dx: 0, dy: 1,  opp: 0 }, // 2: Syd
-            { dx: -1, dy: 0, opp: 1 }  // 3: Väst
+        var DIRS = [
+            { dx: 0, dy: -1, opp: 2 },
+            { dx: 1, dy: 0,  opp: 3 },
+            { dx: 0, dy: 1,  opp: 0 },
+            { dx: -1, dy: 0, opp: 1 }
         ];
 
         function canPlaceTileAt(x, y, tileId, rotation) {
             if (state.board[coordKey(x, y)]) return false;
-            let hasNeighbor = false;
-            for (let d = 0; d < 4; d++) {
-                const n = state.board[coordKey(x + DIRS[d].dx, y + DIRS[d].dy)];
+            var hasNeighbor = false;
+            for (var d = 0; d < 4; d++) {
+                var n = state.board[coordKey(x + DIRS[d].dx, y + DIRS[d].dy)];
                 if (n) {
                     hasNeighbor = true;
-                    const myEdge = getRotatedEdge(tileId, rotation, d);
-                    const nEdge = getRotatedEdge(n.typeId, n.rotation, DIRS[d].opp);
+                    var myEdge = getRotatedEdge(tileId, rotation, d);
+                    var nEdge = getRotatedEdge(n.typeId, n.rotation, DIRS[d].opp);
                     if (myEdge !== nEdge) return false;
                 }
             }
@@ -948,18 +962,20 @@
 
         function computeValidMoves(tileId) {
             if (!tileId) return [];
-            const candidates = new Set();
-            for (const key in state.board) {
-                const t = state.board[key];
-                for (let d = 0; d < 4; d++) {
-                    const nx = t.x + DIRS[d].dx;
-                    const ny = t.y + DIRS[d].dy;
-                    const nk = coordKey(nx, ny);
-                    if (!state.board[nk]) candidates.add(nk);
+            var candidates = {};
+            for (var key in state.board) {
+                if (!state.board.hasOwnProperty(key)) continue;
+                var t = state.board[key];
+                for (var d = 0; d < 4; d++) {
+                    var nx = t.x + DIRS[d].dx;
+                    var ny = t.y + DIRS[d].dy;
+                    var nk = coordKey(nx, ny);
+                    if (!state.board[nk]) candidates[nk] = true;
                 }
             }
-            const moves = [];
-            candidates.forEach(function (ck) {
+            var moves = [];
+            for (var ck in candidates) {
+                if (!candidates.hasOwnProperty(ck)) continue;
                 var parts = ck.split(',');
                 var x = Number(parts[0]);
                 var y = Number(parts[1]);
@@ -968,38 +984,34 @@
                     if (canPlaceTileAt(x, y, tileId, r)) rots.push(r);
                 }
                 if (rots.length > 0) moves.push({ x: x, y: y, rotations: rots });
-            });
+            }
             return moves;
         }
 
-        /**
-         * Analyserar en sammanhängande väg eller borg utifrån en startbricka och gruppindex.
-         * Returnerar { complete, tiles (Set), shields, meeples (Array med playerIdx), meepleCoords }
-         */
         function analyzeFeature(startX, startY, featureType, startGroupIdx) {
-            const visited = new Set(); // "x,y,gIdx"
-            const tileSet = new Set();
-            const meeples = [];
-            const meepleCoords = [];
-            let openEnds = 0;
-            let shields = 0;
-            const countedShields = new Set();
+            var visited = {};
+            var tileMap = {};
+            var meeples = [];
+            var meepleCoords = [];
+            var openEnds = 0;
+            var shields = 0;
+            var countedShields = {};
 
-            const queue = [{ x: startX, y: startY, gIdx: startGroupIdx }];
-            visited.add(`${startX},${startY},${startGroupIdx}`);
+            var queue = [{ x: startX, y: startY, gIdx: startGroupIdx }];
+            visited[startX + ',' + startY + ',' + startGroupIdx] = true;
 
             while (queue.length > 0) {
-                const curr = queue.shift();
-                const tile = state.board[coordKey(curr.x, curr.y)];
+                var curr = queue.shift();
+                var tile = state.board[coordKey(curr.x, curr.y)];
                 if (!tile) continue;
 
-                const tKey = coordKey(curr.x, curr.y);
-                tileSet.add(tKey);
+                var tKey = coordKey(curr.x, curr.y);
+                tileMap[tKey] = true;
 
-                const def = TILE_DEF_MAP[tile.typeId];
-                if (featureType === 'city' && def.shield && !countedShields.has(tKey)) {
+                var def = TILE_DEF_MAP[tile.typeId];
+                if (featureType === 'city' && def.shield && !countedShields[tKey]) {
                     shields++;
-                    countedShields.add(tKey);
+                    countedShields[tKey] = true;
                 }
 
                 if (tile.meeple && tile.meeple.featureType === featureType && tile.meeple.featureIdx === curr.gIdx) {
@@ -1007,22 +1019,22 @@
                     meepleCoords.push(tKey);
                 }
 
-                const rawGroups = featureType === 'city' ? def.cityGroups : def.roadGroups;
-                const rotGroups = getRotatedGroups(rawGroups, tile.rotation);
-                const dirsInGroup = rotGroups[curr.gIdx] || [];
+                var rawGroups = featureType === 'city' ? def.cityGroups : def.roadGroups;
+                var rotGroups = getRotatedGroups(rawGroups, tile.rotation);
+                var dirsInGroup = rotGroups[curr.gIdx] || [];
 
                 for (var di = 0; di < dirsInGroup.length; di++) {
                     var d = dirsInGroup[di];
-                    const nx = curr.x + DIRS[d].dx;
-                    const ny = curr.y + DIRS[d].dy;
-                    const neighbor = state.board[coordKey(nx, ny)];
+                    var nx = curr.x + DIRS[d].dx;
+                    var ny = curr.y + DIRS[d].dy;
+                    var neighbor = state.board[coordKey(nx, ny)];
                     if (!neighbor) {
                         openEnds++;
                     } else {
-                        const nDef = TILE_DEF_MAP[neighbor.typeId];
-                        const nRawGroups = featureType === 'city' ? nDef.cityGroups : nDef.roadGroups;
-                        const nRotGroups = getRotatedGroups(nRawGroups, neighbor.rotation);
-                        const oppDir = DIRS[d].opp;
+                        var nDef = TILE_DEF_MAP[neighbor.typeId];
+                        var nRawGroups = featureType === 'city' ? nDef.cityGroups : nDef.roadGroups;
+                        var nRotGroups = getRotatedGroups(nRawGroups, neighbor.rotation);
+                        var oppDir = DIRS[d].opp;
                         var nGroupIdx = -1;
                         for (var gi = 0; gi < nRotGroups.length; gi++) {
                             if (nRotGroups[gi].indexOf(oppDir) !== -1) {
@@ -1031,9 +1043,9 @@
                             }
                         }
                         if (nGroupIdx !== -1) {
-                            const vKey = `${nx},${ny},${nGroupIdx}`;
-                            if (!visited.has(vKey)) {
-                                visited.add(vKey);
+                            var vKey = nx + ',' + ny + ',' + nGroupIdx;
+                            if (!visited[vKey]) {
+                                visited[vKey] = true;
                                 queue.push({ x: nx, y: ny, gIdx: nGroupIdx });
                             }
                         }
@@ -1041,63 +1053,57 @@
                 }
             }
 
+            var tileKeys = Object.keys(tileMap);
             return {
                 complete: openEnds === 0,
-                tiles: tileSet,
-                shields,
-                meeples,
-                meepleCoords
+                tileKeys: tileKeys,
+                tileCount: tileKeys.length,
+                shields: shields,
+                meeples: meeples,
+                meepleCoords: meepleCoords
             };
         }
 
         function analyzeMonastery(x, y) {
-            let count = 0;
-            for (let dx = -1; dx <= 1; dx++) {
-                for (let dy = -1; dy <= 1; dy++) {
+            var count = 0;
+            for (var dx = -1; dx <= 1; dx++) {
+                for (var dy = -1; dy <= 1; dy++) {
                     if (state.board[coordKey(x + dx, y + dy)]) count++;
                 }
             }
-            return { complete: count === 9, count };
+            return { complete: count === 9, count: count };
         }
 
-        /**
-         * Beräknar giltiga platser för följeslagare på den senast lagda brickan.
-         * REGEL: Man får bara sätta en följeslagare på delar som INTE redan har en följeslagare
-         * OCH som INTE blir färdiga direkt med denna bricka.
-         */
         function computeMeepleSpots(x, y) {
-            const tile = state.board[coordKey(x, y)];
+            var tile = state.board[coordKey(x, y)];
             if (!tile) return [];
-            const player = state.players[state.currentPlayerIdx];
+            var player = state.players[state.currentPlayerIdx];
             if (!player || player.meeples <= 0) return [];
 
-            const def = TILE_DEF_MAP[tile.typeId];
-            const spots = [];
+            var def = TILE_DEF_MAP[tile.typeId];
+            var spots = [];
 
-            // 1. Kloster
             if (def.monastery) {
-                const mInfo = analyzeMonastery(x, y);
+                var mInfo = analyzeMonastery(x, y);
                 if (!mInfo.complete) {
                     spots.push({ featureType: 'monastery', featureIdx: 0, rx: 0, ry: 0, label: 'Kloster' });
                 }
             }
 
-            // 2. Borgar
-            const cityGroups = getRotatedGroups(def.cityGroups, tile.rotation);
-            cityGroups.forEach((dirs, gIdx) => {
-                const info = analyzeFeature(x, y, 'city', gIdx);
+            var cityGroups = getRotatedGroups(def.cityGroups, tile.rotation);
+            cityGroups.forEach(function (dirs, gIdx) {
+                var info = analyzeFeature(x, y, 'city', gIdx);
                 if (info.meeples.length === 0 && !info.complete) {
-                    const pos = getFeatureAnchor(dirs, 'city');
+                    var pos = getFeatureAnchor(dirs, 'city');
                     spots.push({ featureType: 'city', featureIdx: gIdx, rx: pos.x, ry: pos.y, label: 'Borg' });
                 }
             });
 
-            // 3. Vägar
-            const roadGroups = getRotatedGroups(def.roadGroups, tile.rotation);
-            roadGroups.forEach((dirs, gIdx) => {
-                const info = analyzeFeature(x, y, 'road', gIdx);
+            var roadGroups = getRotatedGroups(def.roadGroups, tile.rotation);
+            roadGroups.forEach(function (dirs, gIdx) {
+                var info = analyzeFeature(x, y, 'road', gIdx);
                 if (info.meeples.length === 0 && !info.complete) {
-                    const pos = getFeatureAnchor(dirs, 'road');
+                    var pos = getFeatureAnchor(dirs, 'road');
                     spots.push({ featureType: 'road', featureIdx: gIdx, rx: pos.x, ry: pos.y, label: 'Väg' });
                 }
             });
@@ -1106,7 +1112,7 @@
         }
 
         function getFeatureAnchor(dirs, featureType) {
-            const edgePts = [
+            var edgePts = [
                 { x: 0, y: -0.34 },
                 { x: 0.34, y: 0 },
                 { x: 0, y: 0.34 },
@@ -1116,7 +1122,6 @@
                 return edgePts[dirs[0]];
             }
             if (dirs.length === 2) {
-                // Om motsatta sidor -> mitten; om hörn -> snedställt
                 if ((dirs[0] + 2) % 4 === dirs[1]) {
                     return { x: 0, y: 0 };
                 }
@@ -1134,59 +1139,56 @@
         function awardFeaturePoints(meeples, points, label, worldX, worldY) {
             if (meeples.length === 0 || points <= 0) return;
 
-            // Räkna antal följeslagare per spelare (majoritetsregel)
-            const counts = {};
-            let maxCount = 0;
+            var counts = {};
+            var maxCount = 0;
             for (var mi = 0; mi < meeples.length; mi++) {
                 var pIdx = meeples[mi];
                 counts[pIdx] = (counts[pIdx] || 0) + 1;
                 if (counts[pIdx] > maxCount) maxCount = counts[pIdx];
             }
 
-            const winners = Object.keys(counts)
+            var winners = Object.keys(counts)
                 .map(Number)
-                .filter(pIdx => counts[pIdx] === maxCount);
+                .filter(function (idx) { return counts[idx] === maxCount; });
 
-            winners.forEach((pIdx, idx) => {
-                const p = state.players[pIdx];
+            winners.forEach(function (wIdx, idx) {
+                var p = state.players[wIdx];
                 if (!p) return;
                 p.score += points;
-                const col = PLAYER_COLORS[p.colorIdx];
-                const evId = ++state.lastEventId;
+                var col = PLAYER_COLORS[p.colorIdx];
+                var evId = ++state.lastEventId;
                 state.scoreLog.unshift({
                     id: evId,
                     playerName: p.name,
                     colorHex: col.hex,
-                    points,
-                    label
+                    points: points,
+                    label: label
                 });
                 if (state.scoreLog.length > 30) state.scoreLog.pop();
-                seenEventIds.add(evId);
+                seenEventIds[evId] = true;
 
-                spawnFloatingText(worldX, worldY - idx * 24, `${p.name} +${points}p (${label})`, col.light);
+                spawnFloatingText(worldX, worldY - idx * 24, p.name + ' +' + points + 'p (' + label + ')', col.light);
             });
 
             playSound('score');
         }
 
         function scoreCompletedFeaturesAround(x, y) {
-            const tile = state.board[coordKey(x, y)];
+            var tile = state.board[coordKey(x, y)];
             if (!tile) return;
-            const def = TILE_DEF_MAP[tile.typeId];
-            const scoredFeatures = new Set();
+            var def = TILE_DEF_MAP[tile.typeId];
+            var scoredFeatures = {};
 
-            // 1. Kolla borgar på denna bricka
-            def.cityGroups.forEach((_, gIdx) => {
-                const info = analyzeFeature(x, y, 'city', gIdx);
+            def.cityGroups.forEach(function (_, gIdx) {
+                var info = analyzeFeature(x, y, 'city', gIdx);
                 if (info.complete && info.meeples.length > 0) {
-                    const sig = 'C:' + setToArray(info.tiles).sort().join('|');
-                    if (!scoredFeatures.has(sig)) {
-                        scoredFeatures.add(sig);
-                        const pts = info.tiles.size * 2 + info.shields * 2;
+                    var sig = 'C:' + info.tileKeys.slice().sort().join('|');
+                    if (!scoredFeatures[sig]) {
+                        scoredFeatures[sig] = true;
+                        var pts = info.tileCount * 2 + info.shields * 2;
                         awardFeaturePoints(info.meeples, pts, 'borg', x * TILE_SIZE, y * TILE_SIZE);
-                        // Återlämna följeslagare
-                        info.meepleCoords.forEach(tk => {
-                            const t = state.board[tk];
+                        info.meepleCoords.forEach(function (tk) {
+                            var t = state.board[tk];
                             if (t && t.meeple) {
                                 state.players[t.meeple.playerIdx].meeples++;
                                 t.meeple = null;
@@ -1196,17 +1198,16 @@
                 }
             });
 
-            // 2. Kolla vägar på denna bricka
-            def.roadGroups.forEach((_, gIdx) => {
-                const info = analyzeFeature(x, y, 'road', gIdx);
+            def.roadGroups.forEach(function (_, gIdx) {
+                var info = analyzeFeature(x, y, 'road', gIdx);
                 if (info.complete && info.meeples.length > 0) {
-                    const sig = 'R:' + setToArray(info.tiles).sort().join('|');
-                    if (!scoredFeatures.has(sig)) {
-                        scoredFeatures.add(sig);
-                        const pts = info.tiles.size;
+                    var sig = 'R:' + info.tileKeys.slice().sort().join('|');
+                    if (!scoredFeatures[sig]) {
+                        scoredFeatures[sig] = true;
+                        var pts = info.tileCount;
                         awardFeaturePoints(info.meeples, pts, 'väg', x * TILE_SIZE, y * TILE_SIZE);
-                        info.meepleCoords.forEach(tk => {
-                            const t = state.board[tk];
+                        info.meepleCoords.forEach(function (tk) {
+                            var t = state.board[tk];
                             if (t && t.meeple) {
                                 state.players[t.meeple.playerIdx].meeples++;
                                 t.meeple = null;
@@ -1216,16 +1217,15 @@
                 }
             });
 
-            // 3. Kolla kloster i 3x3-området kring (x, y)
-            for (let dx = -1; dx <= 1; dx++) {
-                for (let dy = -1; dy <= 1; dy++) {
-                    const mx = x + dx;
-                    const my = y + dy;
-                    const mt = state.board[coordKey(mx, my)];
+            for (var dx = -1; dx <= 1; dx++) {
+                for (var dy = -1; dy <= 1; dy++) {
+                    var mx = x + dx;
+                    var my = y + dy;
+                    var mt = state.board[coordKey(mx, my)];
                     if (mt && mt.meeple && mt.meeple.featureType === 'monastery') {
-                        const mInfo = analyzeMonastery(mx, my);
+                        var mInfo = analyzeMonastery(mx, my);
                         if (mInfo.complete) {
-                            const pIdx = mt.meeple.playerIdx;
+                            var pIdx = mt.meeple.playerIdx;
                             awardFeaturePoints([pIdx], 9, 'kloster', mx * TILE_SIZE, my * TILE_SIZE);
                             state.players[pIdx].meeples++;
                             mt.meeple = null;
@@ -1236,28 +1236,29 @@
         }
 
         function scoreEndGameFeatures() {
-            const scored = new Set();
-            for (const key in state.board) {
-                const t = state.board[key];
+            var scored = {};
+            for (var key in state.board) {
+                if (!state.board.hasOwnProperty(key)) continue;
+                var t = state.board[key];
                 if (!t.meeple) continue;
                 var featureType = t.meeple.featureType;
                 var featureIdx = t.meeple.featureIdx;
 
                 if (featureType === 'monastery') {
-                    const mInfo = analyzeMonastery(t.x, t.y);
+                    var mInfo = analyzeMonastery(t.x, t.y);
                     awardFeaturePoints([t.meeple.playerIdx], mInfo.count, 'ofärdigt kloster', t.x * TILE_SIZE, t.y * TILE_SIZE);
                     state.players[t.meeple.playerIdx].meeples++;
                     t.meeple = null;
                 } else {
-                    const info = analyzeFeature(t.x, t.y, featureType, featureIdx);
-                    const sig = featureType + ':' + setToArray(info.tiles).sort().join('|');
-                    if (!scored.has(sig)) {
-                        scored.add(sig);
-                        const pts = featureType === 'city' ? (info.tiles.size + info.shields) : info.tiles.size;
-                        const label = featureType === 'city' ? 'ofärdig borg' : 'ofärdig väg';
+                    var info = analyzeFeature(t.x, t.y, featureType, featureIdx);
+                    var sig = featureType + ':' + info.tileKeys.slice().sort().join('|');
+                    if (!scored[sig]) {
+                        scored[sig] = true;
+                        var pts = featureType === 'city' ? (info.tileCount + info.shields) : info.tileCount;
+                        var label = featureType === 'city' ? 'ofärdig borg' : 'ofärdig väg';
                         awardFeaturePoints(info.meeples, pts, label, t.x * TILE_SIZE, t.y * TILE_SIZE);
-                        info.meepleCoords.forEach(tk => {
-                            const bt = state.board[tk];
+                        info.meepleCoords.forEach(function (tk) {
+                            var bt = state.board[tk];
                             if (bt && bt.meeple) {
                                 state.players[bt.meeple.playerIdx].meeples++;
                                 bt.meeple = null;
@@ -1272,14 +1273,13 @@
            6. SPELFLÖDE (STARTA, DRAG, NÄSTA TUR, SLUT)
            ===================================================================== */
         function buildShuffledDeck(deckSize) {
-            const all = [];
-            TILE_DEFS.forEach(def => {
-                const count = def.start ? def.count - 1 : def.count;
-                for (let i = 0; i < count; i++) all.push(def.id);
+            var all = [];
+            TILE_DEFS.forEach(function (def) {
+                var count = def.start ? def.count - 1 : def.count;
+                for (var i = 0; i < count; i++) all.push(def.id);
             });
-            // Fisher-Yates shuffle
-            for (let i = all.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
+            for (var i = all.length - 1; i > 0; i--) {
+                var j = Math.floor(Math.random() * (i + 1));
                 var tmp = all[i];
                 all[i] = all[j];
                 all[j] = tmp;
@@ -1289,7 +1289,7 @@
 
         function drawNextPlayableTile() {
             while (state.deck.length > 0) {
-                const nextId = state.deck.pop();
+                var nextId = state.deck.pop();
                 if (computeValidMoves(nextId).length > 0) {
                     return nextId;
                 }
@@ -1302,27 +1302,29 @@
             if (appMode === 'LOCAL') return true;
             if (appMode === 'TV') return false;
             if (appMode === 'MOBILE') {
-                const active = state.players[state.currentPlayerIdx];
+                var active = state.players[state.currentPlayerIdx];
                 return active && active.id === myPlayerId;
             }
             return false;
         }
 
         function startNewGameState(playersList, deckSize) {
-            const deck = buildShuffledDeck(deckSize);
+            var deck = buildShuffledDeck(deckSize);
             state = {
                 status: 'playing',
-                players: playersList.map((p, idx) => ({
-                    id: p.id || `local_${idx}`,
-                    name: p.name,
-                    colorIdx: p.colorIdx,
-                    score: 0,
-                    meeples: 7
-                })),
+                players: playersList.map(function (p, idx) {
+                    return {
+                        id: p.id || ('local_' + idx),
+                        name: p.name,
+                        colorIdx: p.colorIdx,
+                        score: 0,
+                        meeples: 7
+                    };
+                }),
                 board: {
                     '0,0': { x: 0, y: 0, typeId: 'D', rotation: 0, meeple: null }
                 },
-                deck,
+                deck: deck,
                 currentPlayerIdx: 0,
                 currentTileId: null,
                 currentRotation: 0,
@@ -1331,7 +1333,7 @@
                 scoreLog: [],
                 lastEventId: 0
             };
-            seenEventIds.clear();
+            seenEventIds = {};
             state.currentTileId = drawNextPlayableTile();
             previewCoord = null;
             validMoves = computeValidMoves(state.currentTileId);
@@ -1342,9 +1344,6 @@
             if (!isMyTurn() || state.phase !== 'place_tile') return;
             state.currentRotation = (state.currentRotation + 1) % 4;
             playSound('rotate');
-            if (previewCoord && !canPlaceTileAt(previewCoord.x, previewCoord.y, state.currentTileId, state.currentRotation)) {
-                // Behåll preview men markera att den behöver matchas
-            }
             updateHUD();
         }
 
@@ -1367,7 +1366,6 @@
             previewCoord = null;
             playSound('place');
 
-            // Beräkna möjliga följeslagare (exkl. delar som redan blev klara)
             meepleSpots = computeMeepleSpots(x, y);
 
             if (meepleSpots.length > 0) {
@@ -1383,8 +1381,8 @@
             if (!isMyTurn() || state.phase !== 'place_meeple' || !state.lastPlacedCoord) return;
             var x = state.lastPlacedCoord.x;
             var y = state.lastPlacedCoord.y;
-            const tile = state.board[coordKey(x, y)];
-            const player = state.players[state.currentPlayerIdx];
+            var tile = state.board[coordKey(x, y)];
+            var player = state.players[state.currentPlayerIdx];
             if (!tile || !player || player.meeples <= 0) return;
 
             tile.meeple = {
@@ -1411,7 +1409,7 @@
             previewCoord = null;
             state.lastPlacedCoord = null;
 
-            const nextTile = drawNextPlayableTile();
+            var nextTile = drawNextPlayableTile();
             if (!nextTile) {
                 scoreEndGameFeatures();
                 state.status = 'finished';
@@ -1442,9 +1440,9 @@
            7. TV & MOBIL MULTIPLAYER (FIRESTORE)
            ===================================================================== */
         function generateRoomCode() {
-            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-            let code = '';
-            for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+            var code = '';
+            for (var i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
             return code;
         }
 
@@ -1452,6 +1450,7 @@
             if (!roomCode || !window.SveaFirebase) return Promise.resolve();
             return window.SveaFirebase.updateRoom(roomCode, {
                 status: state.status,
+                deckSize: selectedDeckSize,
                 players: state.players,
                 boardJson: JSON.stringify(state.board),
                 deck: state.deck,
@@ -1469,13 +1468,24 @@
             });
         }
 
+        function setRoomDeckSize(size) {
+            selectedDeckSize = size;
+            selectDeckSize(size);
+            if (roomCode && window.SveaFirebase) {
+                window.SveaFirebase.updateRoom(roomCode, { deckSize: size }).catch(function () {});
+            }
+        }
+
         function applyRemoteRoomData(data) {
             if (!data) return;
 
-            const prevStatus = state.status;
-            const prevTileCount = Object.keys(state.board || {}).length;
+            var prevStatus = state.status;
+            var prevTileCount = Object.keys(state.board || {}).length;
 
-            if (data.deckSize) selectedDeckSize = data.deckSize;
+            if (data.deckSize) {
+                selectedDeckSize = data.deckSize;
+                selectDeckSize(selectedDeckSize);
+            }
             state.status = data.status || 'lobby';
             state.players = data.players || [];
             state.board = data.boardJson ? JSON.parse(data.boardJson) : {};
@@ -1488,24 +1498,22 @@
             state.scoreLog = data.scoreLog || [];
             state.lastEventId = data.lastEventId || 0;
 
-            // Spela upp nya poänghändelser på TV/övriga mobiler
             if (state.scoreLog.length > 0) {
-                const newEvents = state.scoreLog.filter(ev => !seenEventIds.has(ev.id));
-                newEvents.forEach((ev, idx) => {
-                    seenEventIds.add(ev.id);
-                    const targetX = state.lastPlacedCoord ? state.lastPlacedCoord.x * TILE_SIZE : cam.x;
-                    const targetY = state.lastPlacedCoord ? state.lastPlacedCoord.y * TILE_SIZE : cam.y;
-                    spawnFloatingText(targetX, targetY - idx * 28, `${ev.playerName} +${ev.points}p (${ev.label})`, ev.colorHex);
+                var newEvents = state.scoreLog.filter(function (ev) { return !seenEventIds[ev.id]; });
+                newEvents.forEach(function (ev, idx) {
+                    seenEventIds[ev.id] = true;
+                    var targetX = state.lastPlacedCoord ? state.lastPlacedCoord.x * TILE_SIZE : cam.x;
+                    var targetY = state.lastPlacedCoord ? state.lastPlacedCoord.y * TILE_SIZE : cam.y;
+                    spawnFloatingText(targetX, targetY - idx * 28, ev.playerName + ' +' + ev.points + 'p (' + ev.label + ')', ev.colorHex);
                 });
                 if (newEvents.length > 0) playSound('score');
             }
 
-            const newTileCount = Object.keys(state.board).length;
+            var newTileCount = Object.keys(state.board).length;
             if (newTileCount > prevTileCount && prevStatus === 'playing') {
                 playSound('place');
             }
 
-            // Hantera skärmbyten baserat på status
             if (state.status === 'lobby') {
                 if (appMode === 'TV') renderTVLobby();
                 if (appMode === 'MOBILE') renderMobileWaitRoom();
@@ -1553,14 +1561,16 @@
         }
 
         function createTVRoom() {
-            const errEl = document.getElementById('tvErrorMsg');
-            const btn = document.getElementById('btnCreateRoom');
-            errEl.classList.add('hidden');
-            btn.disabled = true;
-            btn.textContent = 'Skapar rum...';
+            var errEl = document.getElementById('tvErrorMsg');
+            var btn = document.getElementById('btnCreateRoom');
+            if (errEl) errEl.classList.add('hidden');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Skapar rum...';
+            }
 
             window.SveaFirebase.ensureReady().then(function () {
-                const code = generateRoomCode();
+                var code = generateRoomCode();
                 roomCode = code;
                 appMode = 'TV';
                 cam.autoZoom = true;
@@ -1585,6 +1595,7 @@
                 document.getElementById('tvLobbyModal').classList.remove('hidden');
                 document.getElementById('tvLobbyCode').textContent = code;
                 renderTVQRCode(code);
+                renderTVLobby();
 
                 if (roomUnsubscribe) roomUnsubscribe();
                 roomUnsubscribe = window.SveaFirebase.subscribeRoom(
@@ -1593,18 +1604,22 @@
                     function () { showToast('Anslutningsfel mot Firestore', 'error'); }
                 );
             }).catch(function (err) {
-                errEl.textContent = (err && err.message) ? err.message : 'Kunde inte ansluta till Firebase.';
-                errEl.classList.remove('hidden');
+                if (errEl) {
+                    errEl.textContent = (err && err.message) ? err.message : 'Kunde inte ansluta till Firebase.';
+                    errEl.classList.remove('hidden');
+                }
             }).then(function () {
-                btn.disabled = false;
-                btn.textContent = 'Skapa TV-rum';
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Skapa TV-rum';
+                }
             });
         }
 
         function renderTVQRCode(code) {
-            const container = document.getElementById('tvQrContainer');
+            var container = document.getElementById('tvQrContainer');
             container.innerHTML = '';
-            const joinUrl = buildRoomUrl(code);
+            var joinUrl = buildRoomUrl(code);
             try {
                 if (typeof QRCode !== 'undefined') {
                     new QRCode(container, {
@@ -1621,10 +1636,18 @@
         }
 
         function renderTVLobby() {
-            const list = document.getElementById('tvLobbyPlayers');
-            const countEl = document.getElementById('tvLobbyPlayerCount');
-            const startBtn = document.getElementById('btnStartTVGame');
-            countEl.textContent = `${state.players.length} / 5`;
+            var list = document.getElementById('tvLobbyPlayers');
+            var countEl = document.getElementById('tvLobbyPlayerCount');
+            var startBtn = document.getElementById('btnStartTVGame');
+            var deckInfo = document.getElementById('tvLobbyDeckInfo');
+
+            if (deckInfo) {
+                deckInfo.textContent = selectedDeckSize === 36
+                    ? '⚡ Snabbspel (36 brickor)'
+                    : '🏰 Klassiskt (72 brickor)';
+            }
+
+            countEl.textContent = state.players.length + ' / 5';
 
             if (state.players.length === 0) {
                 list.innerHTML = '<p class="text-sm text-slate-400 italic py-4 text-center">Väntar på att spelare ska ansluta...</p>';
@@ -1632,17 +1655,14 @@
                 return;
             }
 
-            list.innerHTML = state.players.map(function (p) {
-                const col = PLAYER_COLORS[p.colorIdx];
-                return `
-                    <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5">
-                        <div class="flex items-center gap-2.5">
-                            <span class="w-4 h-4 rounded-full shadow" style="background:${col.hex}"></span>
-                            <span class="font-bold text-white">${escapeHtml(p.name)}</span>
-                        </div>
-                        <span class="text-xs font-semibold text-emerald-400">Redo ✓</span>
-                    </div>
-                `;
+            list.innerHTML = state.players.map(function (p, idx) {
+                var col = PLAYER_COLORS[p.colorIdx];
+                var hostBadge = idx === 0 ? '<span class="text-xs font-semibold text-amber-300">👑 Spelledare</span>' : '<span class="text-xs font-semibold text-emerald-400">Redo ✓</span>';
+                return '<div class="flex items-center justify-between bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5">' +
+                    '<div class="flex items-center gap-2.5">' +
+                    '<span class="w-4 h-4 rounded-full shadow" style="background:' + col.hex + '"></span>' +
+                    '<span class="font-bold text-white">' + escapeHtml(p.name) + '</span>' +
+                    '</div>' + hostBadge + '</div>';
             }).join('');
 
             startBtn.disabled = state.players.length < 1;
@@ -1654,7 +1674,6 @@
             pushStateToFirestore();
         }
 
-        /* Låter mobilspelare starta TV-spelet direkt från soffan utan TV-fjärrkontroll */
         function startGameFromMobile() {
             if (appMode !== 'MOBILE' || !roomCode || state.players.length < 1) return;
             startNewGameState(state.players, selectedDeckSize);
@@ -1662,13 +1681,13 @@
         }
 
         function joinMobileRoom() {
-            const nameInput = document.getElementById('mobileNameInput');
-            const codeInput = document.getElementById('mobileRoomInput');
-            const errEl = document.getElementById('mobileErrorMsg');
-            const btn = document.getElementById('btnJoinRoom');
+            var nameInput = document.getElementById('mobileNameInput');
+            var codeInput = document.getElementById('mobileRoomInput');
+            var errEl = document.getElementById('mobileErrorMsg');
+            var btn = document.getElementById('btnJoinRoom');
 
-            const name = nameInput.value.trim();
-            const code = codeInput.value.trim().toUpperCase();
+            var name = nameInput.value.trim();
+            var code = codeInput.value.trim().toUpperCase();
             errEl.classList.add('hidden');
 
             if (!name) {
@@ -1694,23 +1713,23 @@
                 if (roomData.status !== 'lobby') {
                     throw new Error('Spelet i det här rummet har redan startat.');
                 }
-                const existingPlayers = roomData.players || [];
+                var existingPlayers = roomData.players || [];
                 if (existingPlayers.length >= 5) {
                     throw new Error('Rummet är fullt (max 5 spelare).');
                 }
 
-                const uid = window.SveaFirebase.getUserId() || ('p_' + Math.random().toString(36).slice(2, 9));
+                var uid = window.SveaFirebase.getUserId() || ('p_' + Math.random().toString(36).slice(2, 9));
                 myPlayerId = uid;
                 roomCode = code;
                 appMode = 'MOBILE';
-                cam.autoZoom = false; // Mobiler får fri zoom som standard
+                cam.autoZoom = false;
                 if (roomData.deckSize) selectedDeckSize = roomData.deckSize;
 
                 var alreadyIn = false;
                 for (var i = 0; i < existingPlayers.length; i++) {
                     if (existingPlayers[i].id === uid) { alreadyIn = true; break; }
                 }
-                const updatedPlayers = alreadyIn ? existingPlayers : existingPlayers.concat([
+                var updatedPlayers = alreadyIn ? existingPlayers : existingPlayers.concat([
                     { id: uid, name: name, colorIdx: existingPlayers.length % PLAYER_COLORS.length, score: 0, meeples: 7 }
                 ]);
 
@@ -1736,25 +1755,54 @@
         }
 
         function renderMobileWaitRoom() {
-            const list = document.getElementById('mobileWaitPlayers');
-            const startBtn = document.getElementById('btnMobileStartGame');
+            var list = document.getElementById('mobileWaitPlayers');
+            var hostBox = document.getElementById('mobileHostControls');
+            var guestBox = document.getElementById('mobileGuestWaitBox');
+            var guestText = document.getElementById('mobileGuestWaitText');
+            var guestDeck = document.getElementById('mobileGuestDeckInfo');
+            var subtitle = document.getElementById('mobileRoleSubtitle');
+            var startBtn = document.getElementById('btnMobileStartGame');
             if (!list) return;
 
-            list.innerHTML = state.players.map(function (p) {
-                const col = PLAYER_COLORS[p.colorIdx];
-                const isMe = p.id === myPlayerId;
-                return `
-                    <div class="flex items-center justify-between bg-slate-800/80 border ${isMe ? 'border-amber-400/70' : 'border-slate-700'} rounded-xl px-3.5 py-2">
-                        <div class="flex items-center gap-2.5">
-                            <span class="w-3.5 h-3.5 rounded-full shadow" style="background:${col.hex}"></span>
-                            <span class="font-bold text-sm text-white">${escapeHtml(p.name)}${isMe ? ' (Du)' : ''}</span>
-                        </div>
-                        <span class="text-xs font-semibold text-emerald-400">Redo ✓</span>
-                    </div>
-                `;
+            var hostPlayer = state.players.length > 0 ? state.players[0] : null;
+            var amIHost = hostPlayer && hostPlayer.id === myPlayerId;
+
+            if (subtitle) {
+                subtitle.textContent = amIHost
+                    ? 'Du anslöt först och styr inställningarna!'
+                    : 'Ansluten! Inväntar start från spelledaren.';
+            }
+
+            toggleClass(hostBox, 'hidden', !amIHost);
+            toggleClass(guestBox, 'hidden', amIHost);
+
+            if (!amIHost && guestText) {
+                guestText.textContent = hostPlayer
+                    ? 'Väntar på att ' + hostPlayer.name + ' (👑) ska starta spelet...'
+                    : 'Väntar på att spelet ska starta...';
+            }
+            if (guestDeck) {
+                guestDeck.textContent = selectedDeckSize === 36
+                    ? '⚡ Valt: Snabbspel (36 brickor)'
+                    : '🏰 Valt: Klassiskt (72 brickor)';
+            }
+
+            list.innerHTML = state.players.map(function (p, idx) {
+                var col = PLAYER_COLORS[p.colorIdx];
+                var isMe = p.id === myPlayerId;
+                var borderCls = isMe ? 'border-amber-400/70' : 'border-slate-700';
+                var badge = idx === 0
+                    ? '<span class="text-xs font-semibold text-amber-300">👑 Spelledare</span>'
+                    : '<span class="text-xs font-semibold text-emerald-400">Redo ✓</span>';
+                return '<div class="flex items-center justify-between bg-slate-800/80 border ' + borderCls + ' rounded-xl px-3.5 py-2">' +
+                    '<div class="flex items-center gap-2.5">' +
+                    '<span class="w-3.5 h-3.5 rounded-full shadow" style="background:' + col.hex + '"></span>' +
+                    '<span class="font-bold text-sm text-white">' + escapeHtml(p.name) + (isMe ? ' (Du)' : '') + '</span>' +
+                    '</div>' + badge + '</div>';
             }).join('');
 
             if (startBtn) startBtn.disabled = state.players.length < 1;
+            selectDeckSize(selectedDeckSize);
         }
 
         function leaveRoomToMenu() {
@@ -1777,8 +1825,8 @@
 
         function copyRoomJoinLink() {
             if (!roomCode) return;
-            const joinUrl = buildRoomUrl(roomCode);
-            const tmp = document.createElement('textarea');
+            var joinUrl = buildRoomUrl(roomCode);
+            var tmp = document.createElement('textarea');
             tmp.value = joinUrl;
             document.body.appendChild(tmp);
             tmp.select();
@@ -1795,44 +1843,45 @@
            8. STARTMENY, HUD & MODALER
            ===================================================================== */
         function switchStartTab(tab) {
-            const tabs = ['TV', 'MOBILE', 'LOCAL'];
+            var tabs = ['TV', 'MOBILE', 'LOCAL'];
             tabs.forEach(function (t) {
-                const btn = document.getElementById('tabBtn' + t);
-                const panel = document.getElementById('tabPanel' + t);
-                const active = t === tab;
+                var btn = document.getElementById('tabBtn' + t);
+                var panel = document.getElementById('tabPanel' + t);
+                var active = t === tab;
                 if (btn) {
                     btn.className = active
                         ? 'game-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold bg-amber-500 text-slate-950 shadow'
                         : 'game-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold text-slate-300 hover:text-white';
                 }
                 if (panel) {
-                    panel.classList.toggle('hidden', !active);
+                    toggleClass(panel, 'hidden', !active);
                 }
             });
         }
 
         function selectDeckSize(size) {
             selectedDeckSize = size;
-            const pairs = [
+            var pairs = [
                 ['modeQuick', 'modeFull'],
-                ['tvModeQuick', 'tvModeFull']
+                ['tvModeQuick', 'tvModeFull'],
+                ['mobileModeQuick', 'mobileModeFull']
             ];
             pairs.forEach(function (pair) {
-                const q = document.getElementById(pair[0]);
-                const f = document.getElementById(pair[1]);
+                var q = document.getElementById(pair[0]);
+                var f = document.getElementById(pair[1]);
                 if (!q || !f) return;
-                const isQuick = size === 36;
+                var isQuick = size === 36;
                 q.className = isQuick
-                    ? 'game-btn rounded-xl p-2.5 text-sm font-semibold border-2 border-amber-400 bg-amber-500/20 text-amber-200'
-                    : 'game-btn rounded-xl p-2.5 text-sm font-semibold border border-slate-600 bg-slate-800/70 text-slate-300';
+                    ? 'game-btn rounded-xl p-2.5 text-xs sm:text-sm font-semibold border-2 border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'game-btn rounded-xl p-2.5 text-xs sm:text-sm font-semibold border border-slate-600 bg-slate-800/70 text-slate-300';
                 f.className = !isQuick
-                    ? 'game-btn rounded-xl p-2.5 text-sm font-semibold border-2 border-amber-400 bg-amber-500/20 text-amber-200'
-                    : 'game-btn rounded-xl p-2.5 text-sm font-semibold border border-slate-600 bg-slate-800/70 text-slate-300';
+                    ? 'game-btn rounded-xl p-2.5 text-xs sm:text-sm font-semibold border-2 border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'game-btn rounded-xl p-2.5 text-xs sm:text-sm font-semibold border border-slate-600 bg-slate-800/70 text-slate-300';
             });
         }
 
         function changePlayerCount(delta) {
-            const next = Math.min(5, Math.max(2, setupPlayers.length + delta));
+            var next = Math.min(5, Math.max(2, setupPlayers.length + delta));
             while (setupPlayers.length < next) {
                 setupPlayers.push({
                     name: 'Spelare ' + (setupPlayers.length + 1),
@@ -1847,17 +1896,15 @@
 
         function renderPlayerSetupList() {
             document.getElementById('playerCountDisplay').textContent = setupPlayers.length;
-            const list = document.getElementById('playerSetupList');
-            list.innerHTML = setupPlayers.map((p, idx) => {
-                const col = PLAYER_COLORS[p.colorIdx];
-                return `
-                    <div class="flex items-center gap-2 bg-slate-900/70 border border-slate-700 rounded-xl px-3 py-2">
-                        <span class="w-4 h-4 rounded-full shrink-0 shadow" style="background:${col.hex}"></span>
-                        <input type="text" maxlength="16" value="${escapeHtml(p.name)}"
-                            oninput="setupPlayers[${idx}].name = this.value || 'Spelare ${idx + 1}'"
-                            class="flex-1 bg-transparent text-sm text-white font-semibold focus:outline-none" />
-                    </div>
-                `;
+            var list = document.getElementById('playerSetupList');
+            list.innerHTML = setupPlayers.map(function (p, idx) {
+                var col = PLAYER_COLORS[p.colorIdx];
+                return '<div class="flex items-center gap-2 bg-slate-900/70 border border-slate-700 rounded-xl px-3 py-2">' +
+                    '<span class="w-4 h-4 rounded-full shrink-0 shadow" style="background:' + col.hex + '"></span>' +
+                    '<input type="text" maxlength="16" value="' + escapeHtml(p.name) + '" ' +
+                    'oninput="setupPlayers[' + idx + '].name = this.value || \'Spelare ' + (idx + 1) + '\'" ' +
+                    'class="flex-1 bg-transparent text-sm text-white font-semibold focus:outline-none" />' +
+                    '</div>';
             }).join('');
         }
 
@@ -1876,11 +1923,12 @@
             document.getElementById('topHud').classList.remove('hidden');
             document.getElementById('bottomHud').classList.remove('hidden');
             document.getElementById('zoomControls').classList.remove('hidden');
-            const logPanel = document.getElementById('scoreLogPanel');
+            var logPanel = document.getElementById('scoreLogPanel');
             logPanel.classList.remove('hidden');
-            logPanel.classList.add('hidden', 'lg:flex');
+            logPanel.classList.add('hidden');
+            logPanel.classList.add('lg:flex');
 
-            const badge = document.getElementById('roomCodeBadge');
+            var badge = document.getElementById('roomCodeBadge');
             if (roomCode) {
                 badge.classList.remove('hidden');
                 badge.classList.add('flex');
@@ -1907,25 +1955,24 @@
         }
 
         function showGameOverModal() {
-            const sorted = state.players.slice().sort((a, b) => b.score - a.score);
-            const topScore = sorted[0] ? sorted[0].score : 0;
-            const winners = sorted.filter(p => p.score === topScore);
+            var sorted = state.players.slice().sort(function (a, b) { return b.score - a.score; });
+            var topScore = sorted[0] ? sorted[0].score : 0;
+            var winners = sorted.filter(function (p) { return p.score === topScore; });
             document.getElementById('winnerText').textContent = winners.length > 1
-                ? `Oavgjort mellan ${winners.map(w => w.name).join(' & ')} (${topScore} p)!`
-                : `${winners[0].name} vinner med ${topScore} poäng!`;
+                ? 'Oavgjort mellan ' + winners.map(function (w) { return w.name; }).join(' & ') + ' (' + topScore + ' p)!'
+                : winners[0].name + ' vinner med ' + topScore + ' poäng!';
 
-            document.getElementById('finalStandings').innerHTML = sorted.map((p, i) => {
-                const col = PLAYER_COLORS[p.colorIdx];
-                return `
-                    <div class="flex items-center justify-between bg-slate-800/80 border ${i === 0 ? 'border-amber-400/70' : 'border-slate-700'} rounded-xl px-4 py-2.5">
-                        <div class="flex items-center gap-2.5">
-                            <span class="font-bold text-amber-300 w-5">${i + 1}.</span>
-                            <span class="w-3.5 h-3.5 rounded-full" style="background:${col.hex}"></span>
-                            <span class="font-bold text-white">${escapeHtml(p.name)}</span>
-                        </div>
-                        <span class="font-extrabold text-amber-300">${p.score} p</span>
-                    </div>
-                `;
+            document.getElementById('finalStandings').innerHTML = sorted.map(function (p, i) {
+                var col = PLAYER_COLORS[p.colorIdx];
+                var bCls = i === 0 ? 'border-amber-400/70' : 'border-slate-700';
+                return '<div class="flex items-center justify-between bg-slate-800/80 border ' + bCls + ' rounded-xl px-4 py-2.5">' +
+                    '<div class="flex items-center gap-2.5">' +
+                    '<span class="font-bold text-amber-300 w-5">' + (i + 1) + '.</span>' +
+                    '<span class="w-3.5 h-3.5 rounded-full" style="background:' + col.hex + '"></span>' +
+                    '<span class="font-bold text-white">' + escapeHtml(p.name) + '</span>' +
+                    '</div>' +
+                    '<span class="font-extrabold text-amber-300">' + p.score + ' p</span>' +
+                    '</div>';
             }).join('');
 
             document.getElementById('gameOverModal').classList.remove('hidden');
@@ -1934,77 +1981,68 @@
         function updateHUD() {
             if (state.status !== 'playing' && state.status !== 'finished') return;
 
-            // 1. Poängtavla
-            const sb = document.getElementById('scoreboard');
-            sb.innerHTML = state.players.map((p, idx) => {
-                const col = PLAYER_COLORS[p.colorIdx];
-                const active = idx === state.currentPlayerIdx && state.status === 'playing';
-                const isMe = appMode === 'MOBILE' && p.id === myPlayerId;
-                return `
-                    <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border transition-all ${
-                        active ? 'bg-slate-800/95 border-amber-400 pulse-gold' : 'bg-slate-900/60 border-slate-700/70'
-                    }">
-                        <span class="w-3 h-3 rounded-full shrink-0" style="background:${col.hex}"></span>
-                        <span class="font-bold text-xs sm:text-sm ${active ? 'text-white' : 'text-slate-300'} max-w-[90px] truncate">
-                            ${escapeHtml(p.name)}${isMe ? ' (Du)' : ''}
-                        </span>
-                        <span class="font-extrabold text-xs sm:text-sm text-amber-300">${p.score}p</span>
-                        <span class="text-[11px] text-slate-400 flex items-center gap-0.5" title="Följeslagare kvar">
-                            ♟${p.meeples}
-                        </span>
-                    </div>
-                `;
+            var sb = document.getElementById('scoreboard');
+            sb.innerHTML = state.players.map(function (p, idx) {
+                var col = PLAYER_COLORS[p.colorIdx];
+                var active = idx === state.currentPlayerIdx && state.status === 'playing';
+                var isMe = appMode === 'MOBILE' && p.id === myPlayerId;
+                var boxCls = active ? 'bg-slate-800/95 border-amber-400 pulse-gold' : 'bg-slate-900/60 border-slate-700/70';
+                var txtCls = active ? 'text-white' : 'text-slate-300';
+                return '<div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border transition-all ' + boxCls + '">' +
+                    '<span class="w-3 h-3 rounded-full shrink-0" style="background:' + col.hex + '"></span>' +
+                    '<span class="font-bold text-xs sm:text-sm ' + txtCls + ' max-w-[90px] truncate">' +
+                    escapeHtml(p.name) + (isMe ? ' (Du)' : '') +
+                    '</span>' +
+                    '<span class="font-extrabold text-xs sm:text-sm text-amber-300">' + p.score + 'p</span>' +
+                    '<span class="text-[11px] text-slate-400 flex items-center gap-0.5" title="Följeslagare kvar">♟' + p.meeples + '</span>' +
+                    '</div>';
             }).join('');
 
-            // 2. Brickräknare
             document.getElementById('deckCount').textContent = state.deck.length;
 
-            // 3. Poänglogg till vänster
-            const logList = document.getElementById('scoreLogList');
+            var logList = document.getElementById('scoreLogList');
             if (state.scoreLog.length === 0) {
                 logList.innerHTML = '<p class="text-slate-400 italic text-[11px]">Inga poäng utdelade än...</p>';
             } else {
-                logList.innerHTML = state.scoreLog.slice(0, 15).map(ev => `
-                    <div class="flex items-center justify-between gap-2 bg-slate-900/70 rounded-lg px-2 py-1.5 border border-slate-800">
-                        <div class="flex items-center gap-1.5 min-w-0">
-                            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${ev.colorHex}"></span>
-                            <span class="font-semibold text-white truncate">${escapeHtml(ev.playerName)}</span>
-                        </div>
-                        <span class="font-bold text-amber-300 shrink-0">+${ev.points}p ${escapeHtml(ev.label)}</span>
-                    </div>
-                `).join('');
+                logList.innerHTML = state.scoreLog.slice(0, 15).map(function (ev) {
+                    return '<div class="flex items-center justify-between gap-2 bg-slate-900/70 rounded-lg px-2 py-1.5 border border-slate-800">' +
+                        '<div class="flex items-center gap-1.5 min-w-0">' +
+                        '<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:' + ev.colorHex + '"></span>' +
+                        '<span class="font-semibold text-white truncate">' + escapeHtml(ev.playerName) + '</span>' +
+                        '</div>' +
+                        '<span class="font-bold text-amber-300 shrink-0">+' + ev.points + 'p ' + escapeHtml(ev.label) + '</span>' +
+                        '</div>';
+                }).join('');
             }
 
-            // 4. Bottenpanel (aktiv spelare, brickinfo & knappar)
-            const activePlayer = state.players[state.currentPlayerIdx];
+            var activePlayer = state.players[state.currentPlayerIdx];
             if (activePlayer) {
-                const col = PLAYER_COLORS[activePlayer.colorIdx];
+                var col = PLAYER_COLORS[activePlayer.colorIdx];
                 document.getElementById('turnColorDot').style.background = col.hex;
                 document.getElementById('turnPlayerName').textContent = activePlayer.name;
             }
 
-            const def = state.currentTileId ? TILE_DEF_MAP[state.currentTileId] : null;
+            var def = state.currentTileId ? TILE_DEF_MAP[state.currentTileId] : null;
             document.getElementById('tileInfoName').textContent = def ? def.name : 'Spelet avslutat';
             document.getElementById('tileInfoHint').textContent = def ? def.hint : '';
 
-            // Rita förhandsvisningsbrickan
             previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
             if (state.currentTileId) {
                 previewCtx.save();
                 previewCtx.translate(previewCanvas.width / 2, previewCanvas.height / 2);
-                const scale = previewCanvas.width / TILE_SIZE;
+                var scale = previewCanvas.width / TILE_SIZE;
                 previewCtx.scale(scale, scale);
                 drawTileArtwork(previewCtx, state.currentTileId, state.currentRotation, TILE_SIZE);
                 previewCtx.restore();
             }
 
-            const canAct = isMyTurn();
-            const btnRotate = document.getElementById('btnRotate');
-            const btnConfirm = document.getElementById('btnConfirmTile');
-            const btnSkip = document.getElementById('btnSkipMeeple');
-            const waitPill = document.getElementById('waitStatusPill');
-            const waitText = document.getElementById('waitStatusText');
-            const instr = document.getElementById('turnInstruction');
+            var canAct = isMyTurn();
+            var btnRotate = document.getElementById('btnRotate');
+            var btnConfirm = document.getElementById('btnConfirmTile');
+            var btnSkip = document.getElementById('btnSkipMeeple');
+            var waitPill = document.getElementById('waitStatusPill');
+            var waitText = document.getElementById('waitStatusText');
+            var instr = document.getElementById('turnInstruction');
 
             if (state.status === 'finished') {
                 btnRotate.classList.add('hidden');
@@ -2019,8 +2057,8 @@
                 btnSkip.classList.add('hidden');
                 waitPill.classList.remove('hidden');
                 waitText.textContent = state.phase === 'place_meeple'
-                    ? `${activePlayer.name} väljer följeslagare...`
-                    : `${activePlayer.name} lägger en bricka...`;
+                    ? (activePlayer.name + ' väljer följeslagare...')
+                    : (activePlayer.name + ' lägger en bricka...');
                 instr.textContent = appMode === 'TV'
                     ? 'TV-vy: Spelet styrs från mobilerna'
                     : 'Vänta på din tur – du kan zooma runt fritt';
@@ -2029,7 +2067,7 @@
                 btnRotate.classList.remove('hidden');
                 btnConfirm.classList.remove('hidden');
                 btnSkip.classList.add('hidden');
-                const validPreview = previewCoord && canPlaceTileAt(previewCoord.x, previewCoord.y, state.currentTileId, state.currentRotation);
+                var validPreview = previewCoord && canPlaceTileAt(previewCoord.x, previewCoord.y, state.currentTileId, state.currentRotation);
                 btnConfirm.disabled = !validPreview;
                 instr.textContent = validPreview
                     ? 'Tryck "Lägg bricka" för att bekräfta'
@@ -2042,52 +2080,55 @@
                 instr.textContent = 'Tryck på en gul cirkel för följeslagare eller hoppa över';
             }
         }
+
         function showToast(msg, type) {
             type = type || 'info';
-            const container = document.getElementById('toastContainer');
-            const el = document.createElement('div');
-            const colors = type === 'error'
+            var container = document.getElementById('toastContainer');
+            var el = document.createElement('div');
+            var colors = type === 'error'
                 ? 'bg-rose-900/95 border-rose-400 text-rose-100'
                 : type === 'warn'
                     ? 'bg-amber-900/95 border-amber-400 text-amber-100'
                     : 'bg-slate-800/95 border-amber-400/50 text-white';
-            el.className = `px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold shadow-xl ${colors}`;
+            el.className = 'px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold shadow-xl ' + colors;
             el.textContent = msg;
             container.appendChild(el);
-            setTimeout(() => el.remove(), 3000);
+            setTimeout(function () {
+                if (el.parentNode) el.parentNode.removeChild(el);
+            }, 3000);
         }
 
         function spawnFloatingText(worldX, worldY, text, color) {
-            floatingTexts.push({ x: worldX, y: worldY, text, color, alpha: 1.0, vy: -0.65 });
+            floatingTexts.push({ x: worldX, y: worldY, text: text, color: color, alpha: 1.0, vy: -0.65 });
         }
 
         function escapeHtml(str) {
-            return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+            var map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+            return String(str).replace(/[&<>"']/g, function (s) { return map[s]; });
         }
 
         /* =====================================================================
            9. KAMERA & DYNAMISK TV AUTO-ZOOM
            ===================================================================== */
         function updateAutoZoomTarget() {
-            const keys = Object.keys(state.board);
+            var keys = Object.keys(state.board);
             if (keys.length === 0) return;
 
-            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
             for (var ki = 0; ki < keys.length; ki++) {
-                const t = state.board[keys[ki]];
+                var t = state.board[keys[ki]];
                 if (t.x < minX) minX = t.x;
                 if (t.x > maxX) maxX = t.x;
                 if (t.y < minY) minY = t.y;
                 if (t.y > maxY) maxY = t.y;
             }
-            // Inkludera marginal för giltiga rutor runtom
             minX -= 1.2; maxX += 1.2;
             minY -= 1.2; maxY += 1.2;
 
-            const worldW = (maxX - minX + 1) * TILE_SIZE;
-            const worldH = (maxY - minY + 1) * TILE_SIZE;
-            const availW = Math.max(240, window.innerWidth - (window.innerWidth >= 1024 ? 260 : 40));
-            const availH = Math.max(240, window.innerHeight - 210);
+            var worldW = (maxX - minX + 1) * TILE_SIZE;
+            var worldH = (maxY - minY + 1) * TILE_SIZE;
+            var availW = Math.max(240, window.innerWidth - (window.innerWidth >= 1024 ? 260 : 40));
+            var availH = Math.max(240, window.innerHeight - 210);
 
             cam.targetX = ((minX + maxX) / 2) * TILE_SIZE;
             cam.targetY = ((minY + maxY) / 2) * TILE_SIZE;
@@ -2101,13 +2142,13 @@
         }
 
         function updateAutoZoomButtonUI() {
-            const lbl = document.getElementById('autoZoomLabel');
-            const btn = document.getElementById('btnAutoZoom');
+            var lbl = document.getElementById('autoZoomLabel');
+            var btn = document.getElementById('btnAutoZoom');
             if (!lbl || !btn) return;
             lbl.textContent = cam.autoZoom ? 'PÅ' : 'AV';
-            btn.classList.toggle('text-amber-300', cam.autoZoom);
-            btn.classList.toggle('border-amber-400/60', cam.autoZoom);
-            btn.classList.toggle('text-slate-400', !cam.autoZoom);
+            toggleClass(btn, 'text-amber-300', cam.autoZoom);
+            toggleClass(btn, 'border-amber-400/60', cam.autoZoom);
+            toggleClass(btn, 'text-slate-400', !cam.autoZoom);
         }
 
         function manualZoom(factor) {
@@ -2131,40 +2172,34 @@
            10. VEKTORGRAFIK FÖR BRICKOR, BORGAR, VÄGAR, KLOSTER & FÖLJESLAGARE
            ===================================================================== */
         function drawTileArtwork(c, tileId, rotation, size) {
-            const def = TILE_DEF_MAP[tileId];
+            var def = TILE_DEF_MAP[tileId];
             if (!def) return;
-            const half = size / 2;
+            var half = size / 2;
 
             c.save();
             c.rotate((rotation * Math.PI) / 2);
 
-            // 1. Gräsmatta (bas)
             c.fillStyle = '#4c8b3f';
             c.fillRect(-half, -half, size, size);
 
-            // Diskreta gräsfläckar för djup
             c.fillStyle = 'rgba(255, 255, 255, 0.05)';
             c.beginPath();
             c.arc(-half * 0.45, -half * 0.35, size * 0.16, 0, Math.PI * 2);
             c.arc(half * 0.38, half * 0.42, size * 0.19, 0, Math.PI * 2);
             c.fill();
 
-            // 2. Borgar (ritar både fyllnad, stenrutmönster inuti clip och skarp stenmur)
-            def.cityGroups.forEach(group => {
+            def.cityGroups.forEach(function (group) {
                 drawCityGroup(c, group, size, def.shield);
             });
 
-            // 3. Vägar
             if (def.roadGroups.length > 0) {
                 drawRoads(c, def.roadGroups, size, def.monastery);
             }
 
-            // 4. Kloster
             if (def.monastery) {
                 drawMonastery(c, size);
             }
 
-            // 5. Diskret brickkant
             c.strokeStyle = 'rgba(15, 23, 42, 0.35)';
             c.lineWidth = 1.5;
             c.strokeRect(-half, -half, size, size);
@@ -2179,7 +2214,7 @@
                 return;
             }
             if (group.length === 1) {
-                const d = group[0];
+                var d = group[0];
                 if (d === 0) {
                     c.moveTo(-half, -half); c.lineTo(half, -half);
                     c.quadraticCurveTo(0, -half * 0.2, -half, -half);
@@ -2197,8 +2232,7 @@
                 return;
             }
             if (group.length === 2) {
-                const s = group.slice().sort((a, b) => a - b);
-                // Motsatta sidor (bro)
+                var s = group.slice().sort(function (a, b) { return a - b; });
                 if (s[0] === 1 && s[1] === 3) {
                     c.moveTo(-half, -half);
                     c.quadraticCurveTo(0, -half * 0.25, half, -half);
@@ -2216,7 +2250,6 @@
                     c.closePath();
                     return;
                 }
-                // Angränsande sidor (hörnborg)
                 if (s[0] === 0 && s[1] === 3) {
                     c.moveTo(-half, -half); c.lineTo(half, -half);
                     c.quadraticCurveTo(0, 0, -half, half);
@@ -2237,7 +2270,6 @@
                 return;
             }
             if (group.length === 3) {
-                // Saknad sida
                 var missing = 0;
                 for (var md = 0; md < 4; md++) {
                     if (group.indexOf(md) === -1) { missing = md; break; }
@@ -2263,9 +2295,8 @@
         }
 
         function drawCityGroup(c, group, size, hasShield) {
-            const half = size / 2;
+            var half = size / 2;
 
-            // Fyll borgområde + rutmönster inuti clip
             c.save();
             traceCityPath(c, group, half);
             c.fillStyle = '#b66a3c';
@@ -2274,16 +2305,15 @@
 
             c.strokeStyle = 'rgba(72, 34, 14, 0.28)';
             c.lineWidth = 1.2;
-            const step = size / 6;
+            var step = size / 6;
             c.beginPath();
-            for (let v = -half; v <= half; v += step) {
+            for (var v = -half; v <= half; v += step) {
                 c.moveTo(v, -half); c.lineTo(v, half);
                 c.moveTo(-half, v); c.lineTo(half, v);
             }
             c.stroke();
             c.restore();
 
-            // Rita borgmuren exakt längs borgens egen bana (ny beginPath via traceCityPath)
             c.save();
             traceCityPath(c, group, half);
             c.strokeStyle = '#523421';
@@ -2295,11 +2325,10 @@
             c.stroke();
             c.restore();
 
-            // Vapensköld om brickan har sköld
             if (hasShield) {
-                const pos = getFeatureAnchor(group, 'city');
-                const sx = pos.x * size * 0.65;
-                const sy = pos.y * size * 0.65;
+                var pos = getFeatureAnchor(group, 'city');
+                var sx = pos.x * size * 0.65;
+                var sy = pos.y * size * 0.65;
                 c.save();
                 c.translate(sx, sy);
                 c.beginPath();
@@ -2318,15 +2347,15 @@
         }
 
         function drawRoads(c, roadGroups, size, hasMonastery) {
-            const half = size / 2;
-            const edgeMid = [
+            var half = size / 2;
+            var edgeMid = [
                 { x: 0, y: -half },
                 { x: half, y: 0 },
                 { x: 0, y: half },
                 { x: -half, y: 0 }
             ];
 
-            const strokeRoadCurve = (drawFn) => {
+            function strokeRoadCurve(drawFn) {
                 c.lineCap = 'butt';
                 c.strokeStyle = '#6b533b';
                 c.lineWidth = size * 0.16;
@@ -2341,24 +2370,24 @@
                 c.setLineDash([4, 5]);
                 c.beginPath(); drawFn(); c.stroke();
                 c.setLineDash([]);
-            };
+            }
 
-            const isCrossroad = roadGroups.length >= 3;
+            var isCrossroad = roadGroups.length >= 3;
 
-            roadGroups.forEach(group => {
+            roadGroups.forEach(function (group) {
                 if (group.length === 2) {
-                    const p1 = edgeMid[group[0]];
-                    const p2 = edgeMid[group[1]];
-                    strokeRoadCurve(() => {
+                    var p1 = edgeMid[group[0]];
+                    var p2 = edgeMid[group[1]];
+                    strokeRoadCurve(function () {
                         c.moveTo(p1.x, p1.y);
                         c.quadraticCurveTo(0, 0, p2.x, p2.y);
                     });
                 } else if (group.length === 1) {
-                    const p1 = edgeMid[group[0]];
-                    const stopFactor = hasMonastery ? 0.35 : 0;
-                    strokeRoadCurve(() => {
-                        c.moveTo(p1.x, p1.y);
-                        c.lineTo(p1.x * stopFactor, p1.y * stopFactor);
+                    var p1s = edgeMid[group[0]];
+                    var stopFactor = hasMonastery ? 0.35 : 0;
+                    strokeRoadCurve(function () {
+                        c.moveTo(p1s.x, p1s.y);
+                        c.lineTo(p1s.x * stopFactor, p1s.y * stopFactor);
                     });
                 }
             });
@@ -2378,9 +2407,8 @@
         }
 
         function drawMonastery(c, size) {
-            const r = size * 0.22;
+            var r = size * 0.22;
             c.save();
-            // Gårdsplan (kompatibel med äldre TV-webbläsare som saknar ctx.roundRect)
             c.fillStyle = '#d6ccb8';
             c.strokeStyle = '#786c5a';
             c.lineWidth = 2;
@@ -2393,19 +2421,16 @@
             c.fill();
             c.stroke();
 
-            // Kyrkobyggnad (rött tak)
             c.fillStyle = '#991b1b';
             c.strokeStyle = '#450a0a';
             c.lineWidth = 1.5;
             c.fillRect(-r * 0.65, -r * 0.32, r * 1.3, r * 0.72);
             c.strokeRect(-r * 0.65, -r * 0.32, r * 1.3, r * 0.72);
 
-            // Torn
             c.fillStyle = '#b91c1c';
             c.fillRect(-r * 0.26, -r * 0.68, r * 0.52, r * 0.52);
             c.strokeRect(-r * 0.26, -r * 0.68, r * 0.52, r * 0.52);
 
-            // Guldkors på tornet
             c.strokeStyle = '#fde047';
             c.lineWidth = 2;
             c.beginPath();
@@ -2418,13 +2443,11 @@
         function drawMeeple(c, x, y, colorObj) {
             c.save();
             c.translate(x, y);
-            // Skugga
             c.fillStyle = 'rgba(0,0,0,0.45)';
             c.beginPath();
             c.ellipse(0, 14, 11, 5, 0, 0, Math.PI * 2);
             c.fill();
 
-            // Kropp
             c.fillStyle = colorObj.hex;
             c.strokeStyle = '#ffffff';
             c.lineWidth = 2.2;
@@ -2445,7 +2468,6 @@
             c.fill();
             c.stroke();
 
-            // Huvud
             c.beginPath();
             c.arc(0, -10, 5.5, 0, Math.PI * 2);
             c.fill();
@@ -2463,14 +2485,11 @@
         }
 
         function renderLoop() {
-            // Mjuk kamerainterpolering
             cam.x += (cam.targetX - cam.x) * 0.12;
             cam.y += (cam.targetY - cam.y) * 0.12;
             cam.zoom += (cam.targetZoom - cam.zoom) * 0.12;
 
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            // Bakgrundsmönster
             ctx.fillStyle = '#161b22';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -2479,35 +2498,33 @@
             ctx.scale(cam.zoom, cam.zoom);
             ctx.translate(-cam.x, -cam.y);
 
-            // 1. Rita alla placerade brickor
-            for (const key in state.board) {
-                const t = state.board[key];
-                const wx = t.x * TILE_SIZE;
-                const wy = t.y * TILE_SIZE;
+            for (var key in state.board) {
+                if (!state.board.hasOwnProperty(key)) continue;
+                var t = state.board[key];
+                var wx = t.x * TILE_SIZE;
+                var wy = t.y * TILE_SIZE;
 
                 ctx.save();
                 ctx.translate(wx, wy);
                 drawTileArtwork(ctx, t.typeId, t.rotation, TILE_SIZE);
 
-                // Markera senast lagda brickan i meeple-fasen
                 if (state.lastPlacedCoord && state.lastPlacedCoord.x === t.x && state.lastPlacedCoord.y === t.y) {
                     ctx.strokeStyle = '#facc15';
                     ctx.lineWidth = 4;
                     ctx.strokeRect(-TILE_SIZE / 2 + 2, -TILE_SIZE / 2 + 2, TILE_SIZE - 4, TILE_SIZE - 4);
                 }
 
-                // Rita placerad följeslagare
                 if (t.meeple) {
-                    const def = TILE_DEF_MAP[t.typeId];
-                    let pos = { x: 0, y: 0 };
+                    var def = TILE_DEF_MAP[t.typeId];
+                    var pos = { x: 0, y: 0 };
                     if (t.meeple.featureType === 'city') {
-                        const groups = getRotatedGroups(def.cityGroups, t.rotation);
-                        pos = getFeatureAnchor(groups[t.meeple.featureIdx] || [], 'city');
+                        var cGroups = getRotatedGroups(def.cityGroups, t.rotation);
+                        pos = getFeatureAnchor(cGroups[t.meeple.featureIdx] || [], 'city');
                     } else if (t.meeple.featureType === 'road') {
-                        const groups = getRotatedGroups(def.roadGroups, t.rotation);
-                        pos = getFeatureAnchor(groups[t.meeple.featureIdx] || [], 'road');
+                        var rGroups = getRotatedGroups(def.roadGroups, t.rotation);
+                        pos = getFeatureAnchor(rGroups[t.meeple.featureIdx] || [], 'road');
                     }
-                    const p = state.players[t.meeple.playerIdx];
+                    var p = state.players[t.meeple.playerIdx];
                     if (p) {
                         drawMeeple(ctx, pos.x * TILE_SIZE, pos.y * TILE_SIZE, PLAYER_COLORS[p.colorIdx]);
                     }
@@ -2515,15 +2532,14 @@
                 ctx.restore();
             }
 
-            // 2. Rita giltiga rutor (när det är spelarens tur i place_tile-fasen)
             if (isMyTurn() && state.phase === 'place_tile') {
-                validMoves.forEach(m => {
-                    const wx = m.x * TILE_SIZE;
-                    const wy = m.y * TILE_SIZE;
-                    const isSelected = previewCoord && previewCoord.x === m.x && previewCoord.y === m.y;
+                validMoves.forEach(function (m) {
+                    var mwx = m.x * TILE_SIZE;
+                    var mwy = m.y * TILE_SIZE;
+                    var isSelected = previewCoord && previewCoord.x === m.x && previewCoord.y === m.y;
 
                     ctx.save();
-                    ctx.translate(wx, wy);
+                    ctx.translate(mwx, mwy);
                     if (!isSelected) {
                         ctx.fillStyle = 'rgba(250, 204, 21, 0.08)';
                         ctx.fillRect(-TILE_SIZE / 2 + 4, -TILE_SIZE / 2 + 4, TILE_SIZE - 8, TILE_SIZE - 8);
@@ -2536,14 +2552,13 @@
                     ctx.restore();
                 });
 
-                // Förhandsvisa dragen bricka på vald ruta
                 if (previewCoord && state.currentTileId) {
-                    const wx = previewCoord.x * TILE_SIZE;
-                    const wy = previewCoord.y * TILE_SIZE;
-                    const valid = canPlaceTileAt(previewCoord.x, previewCoord.y, state.currentTileId, state.currentRotation);
+                    var pwx = previewCoord.x * TILE_SIZE;
+                    var pwy = previewCoord.y * TILE_SIZE;
+                    var valid = canPlaceTileAt(previewCoord.x, previewCoord.y, state.currentTileId, state.currentRotation);
 
                     ctx.save();
-                    ctx.translate(wx, wy);
+                    ctx.translate(pwx, pwy);
                     ctx.globalAlpha = 0.88;
                     drawTileArtwork(ctx, state.currentTileId, state.currentRotation, TILE_SIZE);
                     ctx.globalAlpha = 1;
@@ -2554,15 +2569,14 @@
                 }
             }
 
-            // 3. Rita klickbara cirklar för följeslagare i place_meeple-fasen
             if (isMyTurn() && state.phase === 'place_meeple' && state.lastPlacedCoord) {
-                const bx = state.lastPlacedCoord.x * TILE_SIZE;
-                const by = state.lastPlacedCoord.y * TILE_SIZE;
-                const pulse = 1 + Math.sin(Date.now() * 0.008) * 0.1;
+                var bx = state.lastPlacedCoord.x * TILE_SIZE;
+                var by = state.lastPlacedCoord.y * TILE_SIZE;
+                var pulse = 1 + Math.sin(Date.now() * 0.008) * 0.1;
 
-                meepleSpots.forEach(spot => {
-                    const sx = bx + spot.rx * TILE_SIZE;
-                    const sy = by + spot.ry * TILE_SIZE;
+                meepleSpots.forEach(function (spot) {
+                    var sx = bx + spot.rx * TILE_SIZE;
+                    var sy = by + spot.ry * TILE_SIZE;
 
                     ctx.save();
                     ctx.translate(sx, sy);
@@ -2579,15 +2593,14 @@
                     ctx.font = 'bold 16px sans-serif';
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
-                    const icon = spot.featureType === 'city' ? '🏰' : spot.featureType === 'monastery' ? '⛪' : '🛣️';
+                    var icon = spot.featureType === 'city' ? '🏰' : spot.featureType === 'monastery' ? '⛪' : '🛣️';
                     ctx.fillText(icon, 0, 1);
                     ctx.restore();
                 });
             }
 
-            // 4. Flygande poängtexter
-            for (let i = floatingTexts.length - 1; i >= 0; i--) {
-                const ft = floatingTexts[i];
+            for (var i = floatingTexts.length - 1; i >= 0; i--) {
+                var ft = floatingTexts[i];
                 ft.y += ft.vy;
                 ft.alpha -= 0.012;
                 if (ft.alpha <= 0) {
@@ -2615,15 +2628,20 @@
            ===================================================================== */
         function handleBoardClick(clientX, clientY) {
             if (!isMyTurn()) return;
-            const world = screenToWorld(clientX, clientY);
+            var world = screenToWorld(clientX, clientY);
 
             if (state.phase === 'place_tile') {
-                const gx = Math.round(world.x / TILE_SIZE);
-                const gy = Math.round(world.y / TILE_SIZE);
-                const move = validMoves.find(m => m.x === gx && m.y === gy);
+                var gx = Math.round(world.x / TILE_SIZE);
+                var gy = Math.round(world.y / TILE_SIZE);
+                var move = null;
+                for (var mi = 0; mi < validMoves.length; mi++) {
+                    if (validMoves[mi].x === gx && validMoves[mi].y === gy) {
+                        move = validMoves[mi];
+                        break;
+                    }
+                }
                 if (move) {
                     previewCoord = { x: gx, y: gy };
-                    // Rotera automatiskt till första giltiga riktning om nuvarande inte passar
                     if (move.rotations.indexOf(state.currentRotation) === -1) {
                         state.currentRotation = move.rotations[0];
                     }
@@ -2631,13 +2649,13 @@
                     updateHUD();
                 }
             } else if (state.phase === 'place_meeple' && state.lastPlacedCoord) {
-                const bx = state.lastPlacedCoord.x * TILE_SIZE;
-                const by = state.lastPlacedCoord.y * TILE_SIZE;
+                var bx = state.lastPlacedCoord.x * TILE_SIZE;
+                var by = state.lastPlacedCoord.y * TILE_SIZE;
                 for (var si = 0; si < meepleSpots.length; si++) {
                     var spot = meepleSpots[si];
-                    const sx = bx + spot.rx * TILE_SIZE;
-                    const sy = by + spot.ry * TILE_SIZE;
-                    if (Math.hypot(world.x - sx, world.y - sy) <= 26) {
+                    var sx = bx + spot.rx * TILE_SIZE;
+                    var sy = by + spot.ry * TILE_SIZE;
+                    if (dist2D(world.x - sx, world.y - sy) <= 26) {
                         placeMeepleAtSpot(spot);
                         return;
                     }
@@ -2645,18 +2663,17 @@
             }
         }
 
-        // Mus
-        canvas.addEventListener('mousedown', (e) => {
+        canvas.addEventListener('mousedown', function (e) {
             isDragging = true;
             dragMoved = false;
             lastPointer = { x: e.clientX, y: e.clientY };
         });
 
-        window.addEventListener('mousemove', (e) => {
+        window.addEventListener('mousemove', function (e) {
             if (!isDragging) return;
-            const dx = e.clientX - lastPointer.x;
-            const dy = e.clientY - lastPointer.y;
-            if (Math.hypot(dx, dy) > 4) {
+            var dx = e.clientX - lastPointer.x;
+            var dy = e.clientY - lastPointer.y;
+            if (dist2D(dx, dy) > 4) {
                 dragMoved = true;
                 if (cam.autoZoom) {
                     cam.autoZoom = false;
@@ -2668,55 +2685,63 @@
             }
         });
 
-        window.addEventListener('mouseup', (e) => {
+        window.addEventListener('mouseup', function (e) {
             if (isDragging && !dragMoved) {
                 handleBoardClick(e.clientX, e.clientY);
             }
             isDragging = false;
         });
 
-        canvas.addEventListener('wheel', (e) => {
+        canvas.addEventListener('wheel', function (e) {
             e.preventDefault();
             if (cam.autoZoom) {
                 cam.autoZoom = false;
                 updateAutoZoomButtonUI();
             }
-            const factor = e.deltaY < 0 ? 1.12 : 0.89;
+            var factor = e.deltaY < 0 ? 1.12 : 0.89;
             cam.targetZoom = Math.min(2.4, Math.max(0.25, cam.targetZoom * factor));
         }, { passive: false });
 
-        // Touch (panorering, klick & pinch-zoom)
-        canvas.addEventListener('touchstart', (e) => {
+        function getTouchValues() {
+            var arr = [];
+            for (var k in activeTouches) {
+                if (activeTouches.hasOwnProperty(k)) arr.push(activeTouches[k]);
+            }
+            return arr;
+        }
+
+        canvas.addEventListener('touchstart', function (e) {
             for (var i = 0; i < e.changedTouches.length; i++) {
                 var t = e.changedTouches[i];
-                activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+                activeTouches[t.identifier] = { x: t.clientX, y: t.clientY };
             }
-            if (activeTouches.size === 1) {
-                const t = e.touches[0];
+            var pts = getTouchValues();
+            if (pts.length === 1) {
+                var t0 = e.touches[0];
                 isDragging = true;
                 dragMoved = false;
-                lastPointer = { x: t.clientX, y: t.clientY };
+                lastPointer = { x: t0.clientX, y: t0.clientY };
                 lastPinchDist = null;
-            } else if (activeTouches.size === 2) {
-                const pts = mapValuesToArray(activeTouches);
-                lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            } else if (pts.length === 2) {
+                lastPinchDist = dist2D(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
                 dragMoved = true;
             }
         }, { passive: true });
 
-        canvas.addEventListener('touchmove', (e) => {
+        canvas.addEventListener('touchmove', function (e) {
             e.preventDefault();
             for (var i = 0; i < e.changedTouches.length; i++) {
                 var t = e.changedTouches[i];
-                if (activeTouches.has(t.identifier)) {
-                    activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+                if (activeTouches[t.identifier]) {
+                    activeTouches[t.identifier] = { x: t.clientX, y: t.clientY };
                 }
             }
-            if (activeTouches.size === 1 && isDragging) {
-                const t = e.touches[0];
-                const dx = t.clientX - lastPointer.x;
-                const dy = t.clientY - lastPointer.y;
-                if (Math.hypot(dx, dy) > 5) {
+            var pts = getTouchValues();
+            if (pts.length === 1 && isDragging) {
+                var t0 = e.touches[0];
+                var dx = t0.clientX - lastPointer.x;
+                var dy = t0.clientY - lastPointer.y;
+                if (dist2D(dx, dy) > 5) {
                     dragMoved = true;
                     if (cam.autoZoom) {
                         cam.autoZoom = false;
@@ -2724,37 +2749,37 @@
                     }
                     cam.targetX -= dx / cam.zoom;
                     cam.targetY -= dy / cam.zoom;
-                    lastPointer = { x: t.clientX, y: t.clientY };
+                    lastPointer = { x: t0.clientX, y: t0.clientY };
                 }
-            } else if (activeTouches.size === 2) {
-                const pts = mapValuesToArray(activeTouches);
-                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            } else if (pts.length === 2) {
+                var dist = dist2D(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
                 if (lastPinchDist && dist > 10) {
                     if (cam.autoZoom) {
                         cam.autoZoom = false;
                         updateAutoZoomButtonUI();
                     }
-                    const factor = dist / lastPinchDist;
+                    var factor = dist / lastPinchDist;
                     cam.targetZoom = Math.min(2.4, Math.max(0.25, cam.targetZoom * factor));
                 }
                 lastPinchDist = dist;
             }
         }, { passive: false });
 
-        canvas.addEventListener('touchend', (e) => {
+        canvas.addEventListener('touchend', function (e) {
+            var countBefore = getTouchValues().length;
             for (var i = 0; i < e.changedTouches.length; i++) {
                 var t = e.changedTouches[i];
-                if (activeTouches.size === 1 && !dragMoved) {
+                if (countBefore === 1 && !dragMoved) {
                     handleBoardClick(t.clientX, t.clientY);
                 }
-                activeTouches.delete(t.identifier);
+                delete activeTouches[t.identifier];
             }
-            if (activeTouches.size < 2) lastPinchDist = null;
-            if (activeTouches.size === 0) isDragging = false;
+            var countAfter = getTouchValues().length;
+            if (countAfter < 2) lastPinchDist = null;
+            if (countAfter === 0) isDragging = false;
         });
 
-        // Tangentbord (R = rotera, Enter = bekräfta / hoppa över följeslagare)
-        window.addEventListener('keydown', (e) => {
+        window.addEventListener('keydown', function (e) {
             if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
             if (e.key === 'r' || e.key === 'R') {
                 rotateCurrentTile();
@@ -2774,9 +2799,8 @@
             renderPlayerSetupList();
             selectDeckSize(72);
 
-            // Om spelaren skannat en QR-kod (?room=XXXX), öppna Mobil-fliken och fyll i koden
-            const urlRoom = getQueryParam('room');
-            const forceTV = getQueryParam('tv') === '1';
+            var urlRoom = getQueryParam('room');
+            var forceTV = getQueryParam('tv') === '1';
 
             if (urlRoom && /^[A-Za-z]{4}$/.test(urlRoom)) {
                 switchStartTab('MOBILE');
