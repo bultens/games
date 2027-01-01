@@ -450,7 +450,7 @@
                     </svg>
                 </div>
                 <h1 class="font-medieval text-3xl sm:text-4xl font-extrabold text-amber-300 tracking-wide">Svea Rike</h1>
-                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v1.6</span></p>
+                <p class="text-slate-300 text-sm mt-1">Spela på TV + mobiler eller lokalt på en skärm <span class="text-xs text-slate-500 font-mono">v1.7</span></p>
             </div>
 
             <!-- Lägesväljare (Flikar) -->
@@ -564,7 +564,7 @@
         <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto custom-scroll border-amber-400/50">
             <div class="flex items-center justify-between mb-5">
                 <div>
-                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v1.6</span></span>
+                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">📺 TV-Lobby <span class="text-slate-500 font-mono">v1.7</span></span>
                     <h2 class="font-medieval text-2xl sm:text-3xl font-extrabold text-white">Anslut med mobilerna</h2>
                 </div>
                 <button onclick="leaveRoomToMenu()" class="game-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-rose-400 text-xs font-semibold">Avbryt</button>
@@ -977,6 +977,7 @@
             currentRotation: 0,
             phase: 'place_tile',
             lastPlacedCoord: null,
+            highlightCoord: null,
             scoreLog: [],
             lastEventId: 0
         };
@@ -1478,6 +1479,7 @@
                 currentRotation: 0,
                 phase: 'place_tile',
                 lastPlacedCoord: null,
+                highlightCoord: null,
                 scoreLog: [],
                 lastEventId: 0
             };
@@ -1511,6 +1513,7 @@
                 meeple: null
             };
             state.lastPlacedCoord = { x: x, y: y };
+            state.highlightCoord = { x: x, y: y };
             previewCoord = null;
             playSound('place');
 
@@ -1608,6 +1611,7 @@
                 currentRotation: state.currentRotation,
                 phase: state.phase,
                 lastPlacedCoord: state.lastPlacedCoord,
+                highlightCoord: state.highlightCoord,
                 scoreLog: state.scoreLog,
                 lastEventId: state.lastEventId,
                 updatedAt: Date.now()
@@ -1686,6 +1690,7 @@
             state.currentRotation = data.currentRotation || 0;
             state.phase = data.phase || 'place_tile';
             state.lastPlacedCoord = data.lastPlacedCoord || null;
+            state.highlightCoord = data.highlightCoord || data.lastPlacedCoord || null;
             state.scoreLog = data.scoreLog || [];
             state.lastEventId = data.lastEventId || 0;
 
@@ -1778,6 +1783,7 @@
                     currentRotation: 0,
                     phase: 'place_tile',
                     lastPlacedCoord: null,
+                    highlightCoord: null,
                     scoreLog: [],
                     lastEventId: 0,
                     createdAt: Date.now()
@@ -2166,25 +2172,25 @@
             renderPlayerSetupList();
         }
 
-        function startLocalGame() {
-            appMode = 'LOCAL';
-            roomCode = null;
-            cam.autoZoom = true;
-            startNewGameState(setupPlayers, selectedDeckSize);
-            document.getElementById('startModal').classList.add('hidden');
-            showGameUI();
-            updateAutoZoomTarget();
-            updateHUD();
+        function updateScoreLogVisibility() {
+            var logPanel = document.getElementById('scoreLogPanel');
+            if (!logPanel) return;
+            var isGameActive = state.status === 'playing' || state.status === 'finished';
+            var showLog = isGameActive && (appMode === 'TV' || window.innerWidth >= 900);
+            if (showLog) {
+                logPanel.classList.remove('hidden');
+                logPanel.style.display = 'flex';
+            } else {
+                logPanel.classList.add('hidden');
+                logPanel.style.display = 'none';
+            }
         }
 
         function showGameUI() {
             document.getElementById('topHud').classList.remove('hidden');
             document.getElementById('bottomHud').classList.remove('hidden');
             document.getElementById('zoomControls').classList.remove('hidden');
-            var logPanel = document.getElementById('scoreLogPanel');
-            logPanel.classList.remove('hidden');
-            logPanel.classList.add('hidden');
-            logPanel.classList.add('lg:flex');
+            updateScoreLogVisibility();
 
             var badge = document.getElementById('roomCodeBadge');
             if (roomCode) {
@@ -2439,12 +2445,6 @@
 
             c.fillStyle = '#4c8b3f';
             c.fillRect(-half, -half, size, size);
-
-            c.fillStyle = 'rgba(255, 255, 255, 0.05)';
-            c.beginPath();
-            c.arc(-half * 0.45, -half * 0.35, size * 0.16, 0, Math.PI * 2);
-            c.arc(half * 0.38, half * 0.42, size * 0.19, 0, Math.PI * 2);
-            c.fill();
 
             def.cityGroups.forEach(function (group) {
                 drawCityGroup(c, group, size, def.shield);
@@ -2739,6 +2739,7 @@
         function resizeCanvas() {
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
+            updateScoreLogVisibility();
             if (cam.autoZoom && state.status === 'playing') updateAutoZoomTarget();
         }
 
@@ -2766,12 +2767,6 @@
                 ctx.translate(wx, wy);
                 drawTileArtwork(ctx, t.typeId, t.rotation, TILE_SIZE);
 
-                if (state.lastPlacedCoord && state.lastPlacedCoord.x === t.x && state.lastPlacedCoord.y === t.y) {
-                    ctx.strokeStyle = '#facc15';
-                    ctx.lineWidth = 4;
-                    ctx.strokeRect(-TILE_SIZE / 2 + 2, -TILE_SIZE / 2 + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-                }
-
                 if (t.meeple) {
                     var def = TILE_DEF_MAP[t.typeId];
                     var pos = { x: 0, y: 0 };
@@ -2787,6 +2782,20 @@
                         drawMeeple(ctx, pos.x * TILE_SIZE, pos.y * TILE_SIZE, PLAYER_COLORS[p.colorIdx]);
                     }
                 }
+                ctx.restore();
+            }
+
+            /* Tydlig guldram ovanpå senast lagda brickan (ligger kvar tills nästa bricka läggs) */
+            var hl = state.highlightCoord || state.lastPlacedCoord;
+            if (hl && state.board[coordKey(hl.x, hl.y)]) {
+                ctx.save();
+                ctx.translate(hl.x * TILE_SIZE, hl.y * TILE_SIZE);
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+                ctx.lineWidth = 10;
+                ctx.strokeRect(-TILE_SIZE / 2 + 2, -TILE_SIZE / 2 + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(-TILE_SIZE / 2 + 2, -TILE_SIZE / 2 + 2, TILE_SIZE - 4, TILE_SIZE - 4);
                 ctx.restore();
             }
 
