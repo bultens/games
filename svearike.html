@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Svea Rike – Medeltida Brickläggning</title>
-    <!-- Tailwind CSS för responsiv och modern UI -->
+    <!-- Statisk Tailwind CSS (ren CSS utan JS) så att även Smart TV-webbläsare får full layout -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css">
+    <!-- Tailwind CSS v3 CDN för moderna webbläsare (kompletterar den statiska CSS:en) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Tone.js för sköna syntetiserade brädspelsljud utan externa ljudfiler -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
@@ -67,6 +69,52 @@
             outline: 2px solid #f59e0b;
             outline-offset: 2px;
         }
+
+        /* Komplett CSS-stöd för Tailwind v3-färger & klasser på Smart TV (där Play CDN inte körs) */
+        .shrink-0 { flex-shrink: 0; }
+        .rounded-3xl { border-radius: 1.5rem; }
+        .text-slate-100 { color: #f1f5f9; }
+        .text-slate-200 { color: #e2e8f0; }
+        .text-slate-300 { color: #cbd5e1; }
+        .text-slate-400 { color: #94a3b8; }
+        .text-slate-500 { color: #64748b; }
+        .text-slate-950 { color: #020617; }
+        .text-amber-200 { color: #fde68a; }
+        .text-amber-300 { color: #fcd34d; }
+        .text-amber-400 { color: #fbbf24; }
+        .text-emerald-400 { color: #34d399; }
+        .text-rose-400 { color: #fb7185; }
+        .bg-slate-700 { background-color: #334155; }
+        .bg-slate-800 { background-color: #1e293b; }
+        .bg-slate-900 { background-color: #0f172a; }
+        .bg-amber-500 { background-color: #f59e0b; }
+        .bg-emerald-950 { background-color: #022c22; }
+        .border-slate-600 { border-color: #475569; }
+        .border-slate-700 { border-color: #334155; }
+        .border-slate-800 { border-color: #1e293b; }
+        .border-amber-400 { border-color: #fbbf24; }
+        .from-amber-400 { --tw-gradient-from: #fbbf24; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to, rgba(251,191,36,0)); }
+        .via-amber-500 { --tw-gradient-stops: var(--tw-gradient-from), #f59e0b, var(--tw-gradient-to, rgba(245,158,11,0)); }
+        .to-amber-600 { --tw-gradient-to: #d97706; }
+        .to-amber-700 { --tw-gradient-to: #b45309; }
+        .from-emerald-500 { --tw-gradient-from: #10b981; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to, rgba(16,185,129,0)); }
+        .to-emerald-700 { --tw-gradient-to: #047857; }
+        .bg-gradient-to-r.from-amber-400 { background-image: linear-gradient(to right, #fbbf24, #f59e0b, #d97706); }
+        .bg-gradient-to-b.from-amber-400 { background-image: linear-gradient(to bottom, #fbbf24, #d97706); }
+        .bg-gradient-to-br.from-amber-400 { background-image: linear-gradient(to bottom right, #fbbf24, #b45309); }
+        .bg-gradient-to-b.from-emerald-500 { background-image: linear-gradient(to bottom, #10b981, #047857); }
+        /* Fallback för snedstrecks-opacitet i v3 (t.ex. bg-slate-900/80) */
+        [class*="bg-slate-900/"] { background-color: rgba(15, 23, 42, 0.85); }
+        [class*="bg-slate-800/"] { background-color: rgba(30, 41, 59, 0.78); }
+        [class*="bg-amber-500/"] { background-color: rgba(245, 158, 11, 0.22); }
+        [class*="border-amber-400/"] { border-color: rgba(251, 191, 36, 0.45); }
+        [class*="border-slate-700/"] { border-color: rgba(51, 65, 85, 0.8); }
+        [class*="border-slate-500/"] { border-color: rgba(100, 116, 139, 0.5); }
+        [class*="max-h-[92vh]"] { max-height: 92vh; }
+        [class*="max-h-[88vh]"] { max-height: 88vh; }
+        [class*="max-h-[55vh]"] { max-height: 55vh; }
+        [class*="tracking-[0.25em]"] { letter-spacing: 0.25em; }
+        [class*="tracking-[0.4em]"] { letter-spacing: 0.4em; }
 
         /* Snygga glas-paneler med varm medeltida guldkant */
         .glass-panel {
