@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ETT KVAR! – Soffspel</title>
+
+  <!-- Statisk Tailwind 2.2.19 CSS för Smart TV-kompatibilitet -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css">
+
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- Firebase 8.10.1 UMD (Smart TV / Tizen-säker) -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+  <style>
+    /* Grundläggande fallbacks för Smart TV (Tizen/WebOS) */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #0f172a;
+      background-image: radial-gradient(circle at 50% 35%, #1e293b 0%, #0f172a 75%);
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .hidden-view {
+      display: none !important;
+    }
+
+    .flex-center {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Dold felruta för TV-felsökning */
+    #tv-error-box {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 99999;
+      background-color: #991b1b;
+      color: #ffffff;
+      padding: 12px 16px;
+      font-family: monospace;
+      font-size: 13px;
+      border-bottom: 3px solid #fca5a5;
+      word-break: break-word;
+    }
+
+    /* Färgfallbacks */
+    .bg-panel {
+      background-color: rgba(30, 41, 59, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+
+    .btn-primary {
+      background-color: #eab308;
+      color: #0f172a;
+      font-weight: 800;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+    .btn-primary:hover { background-color: #facc15; }
+    .btn-primary:active { transform: scale(0.96); }
+    .btn-primary:disabled {
+      background-color: #475569;
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background-color: #334155;
+      color: #f8fafc;
+      font-weight: 700;
+      border: 1px solid #475569;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background-color: #475569; }
+
+    /* =========================================
+       KORTDESIGN – ETT KVAR!
+       ========================================= */
+    .ek-card {
+      position: relative;
+      width: 92px;
+      height: 136px;
+      border-radius: 12px;
+      background-color: #ffffff;
+      padding: 5px;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+      display: inline-block;
+      flex-shrink: 0;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+      cursor: default;
+    }
+
+    .ek-card-lg {
+      width: 136px;
+      height: 202px;
+      border-radius: 16px;
+      padding: 7px;
+    }
+
+    .ek-card-sm {
+      width: 58px;
+      height: 86px;
+      border-radius: 8px;
+      padding: 3px;
+    }
+
+    .ek-card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ek-card-lg .ek-card-inner {
+      border-radius: 11px;
+    }
+
+    .ek-card-sm .ek-card-inner {
+      border-radius: 5px;
+    }
+
+    /* Kortfärger */
+    .card-red .ek-card-inner {
+      background-color: #dc2626;
+      background-image: linear-gradient(145deg, #ef4444 0%, #b91c1c 100%);
+    }
+    .card-blue .ek-card-inner {
+      background-color: #2563eb;
+      background-image: linear-gradient(145deg, #3b82f6 0%, #1d4ed8 100%);
+    }
+    .card-green .ek-card-inner {
+      background-color: #16a34a;
+      background-image: linear-gradient(145deg, #22c55e 0%, #15803d 100%);
+    }
+    .card-yellow .ek-card-inner {
+      background-color: #d97706;
+      background-image: linear-gradient(145deg, #facc15 0%, #ca8a04 100%);
+    }
+    .card-wild .ek-card-inner {
+      background-color: #1e293b;
+      background-image: linear-gradient(135deg, #dc2626 0%, #eab308 33%, #16a34a 66%, #2563eb 100%);
+    }
+
+    /* Dekorativ oval i mitten av kortet */
+    .ek-card-oval {
+      position: absolute;
+      width: 82%;
+      height: 62%;
+      background-color: rgba(255, 255, 255, 0.22);
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      border-radius: 50%;
+      transform: rotate(-22deg);
+    }
+
+    .card-wild .ek-card-oval {
+      background-color: rgba(15, 23, 42, 0.78);
+      border: 2px solid #ffffff;
+    }
+
+    .ek-card-center {
+      position: relative;
+      z-index: 2;
+      font-size: 38px;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+      line-height: 1;
+    }
+
+    .ek-card-lg .ek-card-center {
+      font-size: 56px;
+    }
+
+    .ek-card-sm .ek-card-center {
+      font-size: 22px;
+    }
+
+    .ek-corner-tl, .ek-corner-br {
+      position: absolute;
+      z-index: 3;
+      font-size: 13px;
+      font-weight: 900;
+      color: #ffffff;
+      line-height: 1.05;
+      text-align: center;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    }
+
+    .ek-corner-tl {
+      top: 5px;
+      left: 6px;
+    }
+
+    .ek-corner-br {
+      bottom: 5px;
+      right: 6px;
+      transform: rotate(180deg);
+    }
+
+    .ek-card-lg .ek-corner-tl, .ek-card-lg .ek-corner-br {
+      font-size: 18px;
+      top: 8px;
+      left: 10px;
+    }
+    .ek-card-lg .ek-corner-br {
+      top: auto;
+      left: auto;
+      bottom: 8px;
+      right: 10px;
+    }
+
+    .ek-card-sm .ek-corner-tl, .ek-card-sm .ek-corner-br {
+      font-size: 9px;
+      top: 3px;
+      left: 4px;
+    }
+    .ek-card-sm .ek-corner-br {
+      top: auto;
+      left: auto;
+      bottom: 3px;
+      right: 4px;
+    }
+
+    .ek-suit-mini {
+      display: block;
+      font-size: 10px;
+      opacity: 0.92;
+    }
+
+    .ek-card-lg .ek-suit-mini {
+      font-size: 14px;
+    }
+
+    /* Kortbaksida */
+    .ek-card-back {
+      background-color: #ffffff;
+    }
+    .ek-card-back .ek-card-inner {
+      background-color: #1e1b4b;
+      background-image: linear-gradient(145deg, #312e81 0%, #0f172a 100%);
+      border: 2px solid #facc15;
+    }
+    .ek-back-badge {
+      background-color: #facc15;
+      color: #0f172a;
+      font-weight: 900;
+      padding: 4px 10px;
+      border-radius: 999px;
+      transform: rotate(-16deg);
+      font-size: 20px;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+    }
+
+    /* Mini-kortbaksidor för spelarnas händer på TV */
+    .mini-back-fan {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 48px;
+      margin-top: 6px;
+    }
+
+    .mini-card-back {
+      width: 28px;
+      height: 42px;
+      border-radius: 5px;
+      background-color: #1e1b4b;
+      background-image: linear-gradient(145deg, #3730a3 0%, #1e1b4b 100%);
+      border: 2px solid #e2e8f0;
+      box-shadow: -2px 2px 5px rgba(0, 0, 0, 0.55);
+      margin-left: -13px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 900;
+      color: #facc15;
+    }
+    .mini-card-back:first-child {
+      margin-left: 0;
+    }
+
+    .mini-card-back.danger-one {
+      border-color: #ef4444;
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.9);
+      transform: scale(1.12);
+    }
+
+    .mini-extra-count {
+      margin-left: 6px;
+      background-color: #334155;
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid #64748b;
+    }
+
+    /* Spelbara vs ospelbara kort på mobilen */
+    .mobile-hand-card {
+      margin-left: -18px;
+      cursor: pointer;
+    }
+    .mobile-hand-card:first-child {
+      margin-left: 0;
+    }
+    .mobile-hand-card.playable {
+      transform: translateY(-12px);
+      box-shadow: 0 10px 22px rgba(250, 204, 21, 0.45), 0 0 0 3px #facc15;
+    }
+    .mobile-hand-card.playable:active {
+      transform: translateY(-22px) scale(1.04);
+    }
+    .mobile-hand-card.unplayable {
+      opacity: 0.48;
+      transform: translateY(6px);
+      cursor: not-allowed;
+    }
+
+    /* Spelarplatser på TV */
+    .tv-seat {
+      background-color: rgba(30, 41, 59, 0.88);
+      border: 2px solid #334155;
+      border-radius: 16px;
+      padding: 10px 14px;
+      min-width: 185px;
+      max-width: 260px;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .tv-seat.active-turn {
+      border-color: #facc15;
+      background-color: rgba(30, 41, 59, 0.98);
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.45);
+      transform: scale(1.04);
+    }
+
+    .tv-seat.one-card-warning {
+      border-color: #ef4444;
+      box-shadow: 0 0 28px rgba(239, 68, 68, 0.75);
+      animation: pulseDanger 1.1s infinite;
+    }
+
+    @keyframes pulseDanger {
+      0% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.6); }
+      50% { box-shadow: 0 0 32px rgba(239, 68, 68, 1); }
+      100% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.6); }
+    }
+
+    /* Varningsbanner på TV vid 1 kort kvar */
+    #tv-one-left-banner {
+      position: fixed;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 500;
+      background-color: #dc2626;
+      background-image: linear-gradient(90deg, #b91c1c 0%, #ef4444 50%, #b91c1c 100%);
+      border: 4px solid #facc15;
+      border-radius: 20px;
+      padding: 18px 42px;
+      text-align: center;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75);
+      animation: popBanner 0.3s ease;
+    }
+
+    @keyframes popBanner {
+      0% { transform: translateX(-50%) scale(0.7); opacity: 0; }
+      100% { transform: translateX(-50%) scale(1); opacity: 1; }
+    }
+
+    /* Aktiv färg-indikator */
+    .color-pill-red { background-color: #dc2626; border: 2px solid #fca5a5; color: #ffffff; }
+    .color-pill-blue { background-color: #2563eb; border: 2px solid #93c5fd; color: #ffffff; }
+    .color-pill-green { background-color: #16a34a; border: 2px solid #86efac; color: #ffffff; }
+    .color-pill-yellow { background-color: #eab308; border: 2px solid #fef08a; color: #0f172a; }
+
+    /* Horisontellt läge-overlay på mobil */
+    #portrait-warning {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 9000;
+      background-color: rgba(15, 23, 42, 0.97);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .phone-rotate-icon {
+      width: 54px;
+      height: 88px;
+      border: 4px solid #facc15;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      animation: rotatePhone 2s infinite ease-in-out;
+    }
+
+    @keyframes rotatePhone {
+      0% { transform: rotate(0deg); }
+      45% { transform: rotate(-90deg); }
+      85% { transform: rotate(-90deg); }
+      100% { transform: rotate(0deg); }
+    }
+
+    /* Modal för färgval */
+    .modal-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 8000;
+      background-color: rgba(15, 23, 42, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Horisontell skroll för korthand på mobil */
+    #mobile-hand-scroll {
+      display: flex;
+      align-items: flex-end;
+      overflow-x: auto;
+      overflow-y: visible;
+      padding: 22px 24px 12px 24px;
+      width: 100%;
+      height: 100%;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* QR-kod container */
+    #tv-qr-code img, #tv-qr-code canvas {
+      margin: 0 auto;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Dold felruta för Smart TV -->
+  <div id="tv-error-box"></div>
+
+  <!-- =========================================================
+       VY 0: LADDNING / ANSLUTER TILL FIREBASE
+       ========================================================= -->
+  <div id="view-loading" class="w-full h-full flex-center flex-col p-6 text-center">
+    <div style="font-size: 46px; font-weight: 900; color: #facc15; letter-spacing: 2px;">ETT KVAR!</div>
+    <div id="loading-status" class="mt-3 text-lg text-gray-300">Ansluter till spelservern...</div>
+  </div>
+
+  <!-- =========================================================
+       VY 1: HUVUDMENY (nås via Avbryt i TV-lobbyn)
+       ========================================================= -->
+  <div id="view-menu" class="hidden-view w-full h-full flex-center flex-col p-6">
+    <div class="bg-panel rounded-2xl p-8 max-w-md w-full text-center shadow-2xl">
+      <h1 class="text-4xl font-black mb-2" style="color: #facc15;">ETT KVAR!</h1>
+      <p class="text-gray-300 mb-6 text-sm">Soffspelet där TV:n är spelbordet och mobilen är din korthand.</p>
+
+      <button id="btn-menu-tv" class="btn-primary w-full py-4 text-lg mb-3">
+        📺 Starta som TV (Storskärm)
+      </button>
+      <button id="btn-menu-mobile" class="btn-secondary w-full py-4 text-lg">
+        📱 Anslut som Spelare (Mobil)
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       VY 2: TV LOBBY (AUTO-HOST)
+       ========================================================= -->
+  <div id="view-tv-lobby" class="hidden-view w-full h-full flex flex-col justify-between p-6">
+    <!-- Topprad -->
+    <div class="flex items-center justify-between">
+      <div>
+        <span class="text-3xl font-black tracking-wide" style="color: #facc15;">ETT KVAR!</span>
+        <span class="ml-3 text-sm px-3 py-1 rounded-full" style="background-color: #334155; color: #cbd5e1;">2–6 spelare</span>
+      </div>
+      <button id="btn-tv-cancel" class="btn-secondary px-4 py-2 text-sm">Avbryt</button>
+    </div>
+
+    <!-- Mitten: QR + Rumskod + Spelarlista -->
+    <div class="flex flex-row items-center justify-center flex-1" style="gap: 40px;">
+      <!-- Vänster: QR & Kod -->
+      <div class="bg-panel rounded-2xl p-6 text-center shadow-2xl" style="width: 320px;">
+        <div class="text-sm uppercase tracking-wider text-gray-400 font-bold mb-2">Skanna med mobilen</div>
+        <div id="tv-qr-code" class="bg-white p-3 rounded-xl inline-block mb-4"></div>
+        <div class="text-xs uppercase tracking-wider text-gray-400 font-bold">Eller ange rumskod</div>
+        <div id="tv-lobby-code" class="text-5xl font-black tracking-widest mt-1" style="color: #facc15;">----</div>
+      </div>
+
+      <!-- Höger: Anslutna spelare & Inställningar -->
+      <div class="bg-panel rounded-2xl p-6 shadow-2xl flex flex-col justify-between" style="width: 480px; min-height: 360px;">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-2xl font-bold">Anslutna spelare</h2>
+            <span id="tv-lobby-count" class="text-lg font-bold" style="color: #facc15;">0 / 6</span>
+          </div>
+          <div id="tv-lobby-players" class="space-y-2">
+            <div class="text-gray-400 italic py-6 text-center">Väntar på första spelaren...</div>
+          </div>
+        </div>
+
+        <div class="mt-6 pt-4" style="border-top: 1px solid #334155;">
+          <div class="flex items-center justify-between text-sm text-gray-300 mb-2">
+            <span>Startkort: <strong id="tv-setting-cards" style="color:#facc15;">7</strong></span>
+            <span>Stapla +2/+4: <strong id="tv-setting-stack" style="color:#facc15;">På</strong></span>
+          </div>
+          <div id="tv-lobby-hint" class="text-center text-sm font-semibold py-2 rounded-lg" style="background-color: rgba(250,204,21,0.12); color: #fde047;">
+            Första mobilen som ansluter blir 👑 Spelledare och startar spelet.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="text-center text-xs text-gray-500">
+      Tips: Vrid mobilen horisontellt när spelet startar för bästa överblick över korten.
+    </div>
+  </div>
+
+  <!-- =========================================================
+       VY 3: TV SPELBORD
+       ========================================================= -->
+  <div id="view-tv-game" class="hidden-view w-full h-full flex flex-col justify-between p-5 relative">
+    <!-- Stor varningsbanner vid 1 kort kvar -->
+    <div id="tv-one-left-banner" class="hidden-view">
+      <div class="text-sm font-extrabold uppercase tracking-widest" style="color: #fef08a;">⚠️ VARNING ⚠️</div>
+      <div id="tv-one-left-text" class="text-4xl font-black text-white mt-1">ETT KVAR!</div>
+    </div>
+
+    <!-- Topprad -->
+    <div class="flex items-center justify-between">
+      <div class="flex items-center" style="gap: 14px;">
+        <span class="text-2xl font-black" style="color: #facc15;">ETT KVAR!</span>
+        <span class="px-3 py-1 rounded-lg text-sm font-bold" style="background-color: #1e293b; border: 1px solid #334155;">
+          Rum: <span id="tv-game-code" style="color: #facc15;">----</span>
+        </span>
+        <span id="tv-direction-badge" class="px-3 py-1 rounded-lg text-sm font-bold" style="background-color: #1e293b; border: 1px solid #334155;">
+          Riktning: ↻ Medsols
+        </span>
+      </div>
+      <div id="tv-pending-badge" class="hidden-view px-4 py-1 rounded-full font-black text-lg" style="background-color: #dc2626; color: #ffffff; border: 2px solid #facc15;">
+        STRAFFKORT: +0
+      </div>
+    </div>
+
+    <!-- Övre spelarrad (spelare 0..2) -->
+    <div id="tv-seats-top" class="flex flex-row items-center justify-center flex-wrap" style="gap: 18px;"></div>
+
+    <!-- Mitten: Korthög + Aktuellt kort + Händelse -->
+    <div class="flex flex-col items-center justify-center my-2">
+      <div class="flex flex-row items-center justify-center" style="gap: 44px;">
+        <!-- Dra-hög -->
+        <div class="text-center">
+          <div class="ek-card ek-card-lg ek-card-back">
+            <div class="ek-card-inner">
+              <div class="ek-back-badge">1!</div>
+            </div>
+          </div>
+          <div class="mt-2 text-sm font-bold text-gray-300">
+            Korthög (<span id="tv-deck-count">0</span>)
+          </div>
+        </div>
+
+        <!-- Slänghög (Toppkort) -->
+        <div class="text-center">
+          <div id="tv-discard-slot"></div>
+          <div class="mt-2 flex items-center justify-center" style="gap: 8px;">
+            <span class="text-sm text-gray-300 font-bold">Aktiv färg:</span>
+            <span id="tv-active-color-pill" class="px-3 py-0.5 rounded-full text-sm font-black uppercase">RÖD</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Senaste händelse -->
+      <div id="tv-last-action" class="mt-4 px-6 py-2 rounded-full text-lg font-bold text-center" style="background-color: rgba(15, 23, 42, 0.85); border: 1px solid #475569; color: #f8fafc;">
+        Spelet har startat!
+      </div>
+    </div>
+
+    <!-- Nedre spelarrad (spelare 3..5) -->
+    <div id="tv-seats-bottom" class="flex flex-row items-center justify-center flex-wrap" style="gap: 18px; min-height: 90px;"></div>
+  </div>
+
+  <!-- =========================================================
+       VY 4: TV VINNARE
+       ========================================================= -->
+  <div id="view-tv-winner" class="hidden-view w-full h-full flex-center flex-col p-6 text-center">
+    <div class="bg-panel rounded-3xl p-10 max-w-xl w-full shadow-2xl" style="border: 3px solid #facc15;">
+      <div style="font-size: 64px;">🏆</div>
+      <div class="text-sm uppercase tracking-widest text-gray-400 font-bold mt-2">Vinnare av omgången</div>
+      <div id="tv-winner-name" class="text-5xl font-black mt-2 mb-6" style="color: #facc15;">Spelare</div>
+      <div class="text-gray-300 text-lg">Spelledaren (👑) kan starta en ny omgång direkt från sin mobil.</div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       VY 5: MOBIL ANSLUTNING
+       ========================================================= -->
+  <div id="view-mobile-join" class="hidden-view w-full h-full flex-center p-4" style="overflow-y: auto;">
+    <div class="bg-panel rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+      <h1 class="text-3xl font-black text-center mb-1" style="color: #facc15;">ETT KVAR!</h1>
+      <p class="text-center text-gray-400 text-xs mb-5">Anslut till TV-spelet</p>
+
+      <label class="block text-xs font-bold uppercase text-gray-300 mb-1">Rumskod (4 bokstäver)</label>
+      <input id="input-room-code" type="text" maxlength="4" placeholder="ABCD"
+             class="w-full px-4 py-3 rounded-xl text-center text-2xl font-black uppercase tracking-widest mb-4"
+             style="background-color: #0f172a; color: #facc15; border: 2px solid #334155; outline: none;">
+
+      <label class="block text-xs font-bold uppercase text-gray-300 mb-1">Ditt namn</label>
+      <input id="input-player-name" type="text" maxlength="14" placeholder="T.ex. Mats"
+             class="w-full px-4 py-3 rounded-xl text-lg font-bold mb-4"
+             style="background-color: #0f172a; color: #ffffff; border: 2px solid #334155; outline: none;">
+
+      <div id="join-error-msg" class="hidden-view text-sm font-bold text-center mb-3 py-2 px-3 rounded-lg" style="background-color: rgba(220,38,38,0.2); color: #fca5a5;"></div>
+
+      <button id="btn-mobile-join" class="btn-primary w-full py-3.5 text-lg">
+        Gå med i spelet
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       VY 6: MOBIL VÄNTRUM / SPELLEDARE
+       ========================================================= -->
+  <div id="view-mobile-lobby" class="hidden-view w-full h-full flex-center p-4" style="overflow-y: auto;">
+    <div class="bg-panel rounded-2xl p-6 max-w-md w-full shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <div class="text-xs text-gray-400 font-bold uppercase">Rum <span id="mobile-lobby-code" style="color:#facc15;">----</span></div>
+          <div id="mobile-lobby-me" class="text-xl font-black">Spelare</div>
+        </div>
+        <span id="mobile-host-badge" class="hidden-view px-3 py-1 rounded-full text-xs font-black" style="background-color: #facc15; color: #0f172a;">
+          👑 SPELLEDARE
+        </span>
+      </div>
+
+      <div class="mb-4">
+        <div class="text-xs font-bold uppercase text-gray-400 mb-2">Spelare i rummet (<span id="mobile-lobby-count">0</span>/6)</div>
+        <div id="mobile-lobby-players" class="space-y-1.5 text-sm"></div>
+      </div>
+
+      <!-- Inställningar (visas bara för Spelledare) -->
+      <div id="mobile-host-controls" class="hidden-view pt-4 mt-4" style="border-top: 1px solid #334155;">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-sm font-bold text-gray-200">Antal startkort</span>
+          <div class="flex" style="gap: 6px;">
+            <button class="btn-setting-cards btn-secondary px-3 py-1 text-sm" data-val="5">5</button>
+            <button class="btn-setting-cards btn-secondary px-3 py-1 text-sm" data-val="7">7</button>
+            <button class="btn-setting-cards btn-secondary px-3 py-1 text-sm" data-val="9">9</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between mb-5">
+          <span class="text-sm font-bold text-gray-200">Stapla +2 / +4</span>
+          <button id="btn-toggle-stack" class="btn-secondary px-4 py-1 text-sm">På</button>
+        </div>
+        <button id="btn-host-start" class="btn-primary w-full py-3.5 text-lg">
+          Starta spelet!
+        </button>
+        <div id="host-start-hint" class="text-xs text-center text-gray-400 mt-2">Minst 2 spelare krävs.</div>
+      </div>
+
+      <!-- Väntemeddelande (övriga spelare) -->
+      <div id="mobile-guest-wait" class="hidden-view text-center py-4 mt-4 rounded-xl text-sm font-semibold" style="background-color: rgba(15,23,42,0.6); color: #cbd5e1;">
+        Väntar på att Spelledaren (👑) startar spelet...
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       VY 7: MOBIL SPELVY (HORISONTELL)
+       ========================================================= -->
+  <div id="view-mobile-game" class="hidden-view w-full h-full flex flex-col justify-between">
+    <!-- Topprad (kompakt för liggande mobil) -->
+    <div class="flex items-center justify-between px-4 py-2" style="background-color: rgba(15, 23, 42, 0.92); border-bottom: 1px solid #334155;">
+      <div class="flex items-center" style="gap: 10px;">
+        <div id="mobile-mini-topcard"></div>
+        <div>
+          <div class="flex items-center" style="gap: 6px;">
+            <span id="mobile-game-me" class="font-black text-sm">Spelare</span>
+            <span id="mobile-active-color" class="px-2 py-0.5 rounded-full text-xs font-black uppercase">RÖD</span>
+          </div>
+          <div id="mobile-turn-status" class="text-xs font-bold mt-0.5 text-gray-300">Väntar...</div>
+        </div>
+      </div>
+
+      <div class="flex items-center" style="gap: 10px;">
+        <span id="mobile-hand-count" class="text-xs font-bold px-2.5 py-1 rounded-lg" style="background-color: #1e293b; color: #cbd5e1;">7 kort</span>
+        <button id="btn-mobile-draw" class="btn-primary px-4 py-2 text-sm">
+          Dra kort
+        </button>
+      </div>
+    </div>
+
+    <!-- Korthand (horisontell solfjäder) -->
+    <div class="flex-1 flex items-center overflow-hidden relative">
+      <div id="mobile-hand-scroll"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       VY 8: MOBIL VINNARE / SPELA IGEN
+       ========================================================= -->
+  <div id="view-mobile-winner" class="hidden-view w-full h-full flex-center p-4">
+    <div class="bg-panel rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
+      <div style="font-size: 48px;">🏆</div>
+      <div class="text-xs uppercase text-gray-400 font-bold mt-1">Vinnare</div>
+      <div id="mobile-winner-name" class="text-3xl font-black mt-1 mb-5" style="color: #facc15;">Spelare</div>
+
+      <div id="mobile-winner-host-actions" class="hidden-view space-y-2">
+        <button id="btn-mobile-play-again" class="btn-primary w-full py-3 text-base">Spela en omgång till</button>
+        <button id="btn-mobile-back-lobby" class="btn-secondary w-full py-2.5 text-sm">Tillbaka till lobbyn</button>
+      </div>
+      <div id="mobile-winner-guest-msg" class="hidden-view text-sm text-gray-300">
+        Väntar på att Spelledaren startar nästa omgång...
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: VÄLJ FÄRG (VID FÄRGBYTE / +4)
+       ========================================================= -->
+  <div id="modal-color-picker" class="hidden-view modal-backdrop">
+    <div class="bg-panel rounded-2xl p-5 text-center shadow-2xl" style="width: 310px;">
+      <div class="text-lg font-black mb-4">Välj ny färg</div>
+      <div class="grid grid-cols-2" style="gap: 12px;">
+        <button class="btn-pick-color py-4 rounded-xl font-black text-white text-base" data-color="red" style="background-color: #dc2626;">◆ RÖD</button>
+        <button class="btn-pick-color py-4 rounded-xl font-black text-white text-base" data-color="blue" style="background-color: #2563eb;">● BLÅ</button>
+        <button class="btn-pick-color py-4 rounded-xl font-black text-white text-base" data-color="green" style="background-color: #16a34a;">▲ GRÖN</button>
+        <button class="btn-pick-color py-4 rounded-xl font-black text-base" data-color="yellow" style="background-color: #eab308; color: #0f172a;">★ GUL</button>
+      </div>
+      <button id="btn-cancel-color" class="btn-secondary w-full mt-4 py-2 text-sm">Avbryt</button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       OVERLAY: VRID MOBILEN HORISONTELLT
+       ========================================================= -->
+  <div id="portrait-warning">
+    <div class="phone-rotate-icon"></div>
+    <div class="text-2xl font-black mb-2" style="color: #facc15;">Vrid mobilen!</div>
+    <p class="text-gray-300 text-sm max-w-xs mb-6">
+      Håll mobilen i liggande (horisontellt) läge så får du full överblick över alla dina spelkort.
+    </p>
+    <button id="btn-dismiss-portrait" class="text-xs underline text-gray-400">Fortsätt ändå i stående läge</button>
+  </div>
+
+  <!-- =========================================================
+       SPELMOTOR (100 % REN ES5 JAVASCRIPT)
+       ========================================================= -->
+  <script>
+    /* --- 1. DOLD FELRUTA FÖR SMART TV --- */
+    window.onerror = function(msg, url, lineNo, colNo) {
+      var box = document.getElementById('tv-error-box');
+      if (box) {
+        box.style.display = 'block';
+        box.innerHTML = '<strong>TV-fel:</strong> ' + msg + ' (rad ' + lineNo + ':' + colNo + ')';
+      }
+      return false;
+    };
+
+    /* --- 2. KONSTANTER & GLOBAL STATE --- */
+    var APP_ID = 'ett-kvar-web';
+    var db = null;
+    var auth = null;
+    var currentUser = null;
+    var currentMode = null; // 'tv' | 'mobile'
+    var currentRoomId = null;
+    var roomUnsubscribe = null;
+    var latestRoomData = null;
+    var pendingWildCardId = null;
+    var lastOneLeftAlertTs = 0;
+    var oneLeftBannerTimer = null;
+    var ignorePortraitWarning = false;
+    var isProcessingMove = false;
+
+    var COLORS = ['red', 'blue', 'green', 'yellow'];
+    var COLOR_NAMES = {
+      red: 'Röd',
+      blue: 'Blå',
+      green: 'Grön',
+      yellow: 'Gul',
+      wild: 'Kaos'
+    };
+    var COLOR_SUITS = {
+      red: '◆',
+      blue: '●',
+      green: '▲',
+      yellow: '★',
+      wild: '✦'
+    };
+
+    /* --- 3. HJÄLPFUNKTIONER (ES5) --- */
+    function $(id) {
+      return document.getElementById(id);
+    }
+
+    function showView(viewId) {
+      var ids = [
+        'view-loading', 'view-menu',
+        'view-tv-lobby', 'view-tv-game', 'view-tv-winner',
+        'view-mobile-join', 'view-mobile-lobby', 'view-mobile-game', 'view-mobile-winner'
+      ];
+      for (var i = 0; i < ids.length; i++) {
+        var el = $(ids[i]);
+        if (el) {
+          if (ids[i] === viewId) {
+            el.className = el.className.replace(/\bhidden-view\b/g, '').trim();
+          } else if (el.className.indexOf('hidden-view') === -1) {
+            el.className = el.className + ' hidden-view';
+          }
+        }
+      }
+      checkOrientationOverlay();
+    }
+
+    function setVisible(el, visible) {
+      if (!el) return;
+      if (visible) {
+        el.className = el.className.replace(/\bhidden-view\b/g, '').trim();
+      } else if (el.className.indexOf('hidden-view') === -1) {
+        el.className = el.className + ' hidden-view';
+      }
+    }
+
+    function getQueryParam(name) {
+      var search = window.location.search;
+      if (!search || search.length < 2) return null;
+      var pairs = search.substring(1).split('&');
+      for (var i = 0; i < pairs.length; i++) {
+        var kv = pairs[i].split('=');
+        if (decodeURIComponent(kv[0]) === name) {
+          return kv.length > 1 ? decodeURIComponent(kv[1]) : '';
+        }
+      }
+      return null;
+    }
+
+    function generateRoomCode() {
+      var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      var code = '';
+      for (var i = 0; i < 4; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    function shuffleArray(arr) {
+      var copy = arr.slice();
+      for (var i = copy.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var tmp = copy[i];
+        copy[i] = copy[j];
+        copy[j] = tmp;
+      }
+      return copy;
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getRoomRef(roomId) {
+      return db.collection('artifacts').doc(APP_ID)
+               .collection('public').doc('data')
+               .collection('rooms').doc(roomId);
+    }
+
+    /* Enkel varningssignal via Web Audio API (TV-säker) */
+    function playAlertBeep() {
+      try {
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        var ctx = new AudioCtx();
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.42);
+      } catch (e) {
+        // Ignorera om webbläsaren blockerar ljud utan klick
+      }
+    }
+
+    /* Försök låsa mobilen i horisontellt läge */
+    function tryLockLandscape() {
+      try {
+        if (window.screen && window.screen.orientation && window.screen.orientation.lock) {
+          window.screen.orientation.lock('landscape').catch(function() {});
+        }
+      } catch (e) {}
+    }
+
+    function checkOrientationOverlay() {
+      var overlay = $('portrait-warning');
+      if (!overlay) return;
+      var inMobileGame = currentMode === 'mobile' && latestRoomData && latestRoomData.status === 'playing';
+      var isPortrait = window.innerHeight > window.innerWidth;
+      if (inMobileGame && isPortrait && !ignorePortraitWarning) {
+        overlay.style.display = 'flex';
+      } else {
+        overlay.style.display = 'none';
+      }
+    }
+
+    window.addEventListener('resize', checkOrientationOverlay);
+    window.addEventListener('orientationchange', checkOrientationOverlay);
+
+    /* --- 4. LÄS IN FIREBASE-CONFIG.JS (STÖD FÖR BÅDE VAR OCH EXPORT) --- */
+    function loadFirebaseConfig(callback) {
+      if (typeof window.firebaseConfig !== 'undefined' && window.firebaseConfig && window.firebaseConfig.apiKey) {
+        callback(null, window.firebaseConfig);
+        return;
+      }
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', 'firebase-config.js?t=' + (new Date().getTime()), true);
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState !== 4) return;
+        if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
+          try {
+            var text = xhr.responseText;
+            var startIdx = text.indexOf('{');
+            var endIdx = text.lastIndexOf('}');
+            if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+              callback('Kunde inte hitta firebaseConfig-objektet i firebase-config.js');
+              return;
+            }
+            var objText = text.substring(startIdx, endIdx + 1);
+            var parsed = (new Function('return (' + objText + ');'))();
+            if (parsed && parsed.apiKey) {
+              window.firebaseConfig = parsed;
+              callback(null, parsed);
+            } else {
+              callback('firebase-config.js saknar giltig apiKey.');
+            }
+          } catch (err) {
+            callback('Fel vid tolkning av firebase-config.js: ' + err.message);
+          }
+        } else {
+          callback('Kunde inte ladda firebase-config.js (HTTP ' + xhr.status + '). Kontrollera att filen ligger i samma mapp.');
+        }
+      };
+      xhr.send();
+    }
+
+    /* --- 5. KORTLEK & SPELREGLER --- */
+    function createDeck() {
+      var deck = [];
+      var idCounter = 1;
+      var i, c, n;
+
+      for (i = 0; i < COLORS.length; i++) {
+        c = COLORS[i];
+        deck.push({ id: 'c' + (idCounter++), c: c, v: '0' });
+        for (n = 1; n <= 9; n++) {
+          deck.push({ id: 'c' + (idCounter++), c: c, v: String(n) });
+          deck.push({ id: 'c' + (idCounter++), c: c, v: String(n) });
+        }
+        var specials = ['skip', 'reverse', '+2'];
+        for (var s = 0; s < specials.length; s++) {
+          deck.push({ id: 'c' + (idCounter++), c: c, v: specials[s] });
+          deck.push({ id: 'c' + (idCounter++), c: c, v: specials[s] });
+        }
+      }
+      for (i = 0; i < 4; i++) {
+        deck.push({ id: 'c' + (idCounter++), c: 'wild', v: 'wild' });
+        deck.push({ id: 'c' + (idCounter++), c: 'wild', v: '+4' });
+      }
+      return shuffleArray(deck);
+    }
+
+    function getCardSymbol(val) {
+      if (val === 'skip') return '⊘';
+      if (val === 'reverse') return '⇄';
+      if (val === 'wild') return '✦';
+      return val;
+    }
+
+    function getCardLabel(card) {
+      var colorName = COLOR_NAMES[card.c] || '';
+      if (card.v === 'skip') return colorName + ' Hoppa över';
+      if (card.v === 'reverse') return colorName + ' Byt håll';
+      if (card.v === '+2') return colorName + ' +2';
+      if (card.v === 'wild') return 'Färgbyte';
+      if (card.v === '+4') return 'Kaos +4';
+      return colorName + ' ' + card.v;
+    }
+
+    function renderCardHtml(card, sizeClass, extraClass) {
+      var sym = getCardSymbol(card.v);
+      var suit = COLOR_SUITS[card.c] || '✦';
+      var cls = 'ek-card card-' + card.c;
+      if (sizeClass) cls += ' ' + sizeClass;
+      if (extraClass) cls += ' ' + extraClass;
+
+      return '<div class="' + cls + '" data-card-id="' + escapeHtml(card.id) + '">' +
+               '<div class="ek-card-inner">' +
+                 '<div class="ek-card-oval"></div>' +
+                 '<div class="ek-corner-tl">' + sym + '<span class="ek-suit-mini">' + suit + '</span></div>' +
+                 '<div class="ek-card-center">' + sym + '</div>' +
+                 '<div class="ek-corner-br">' + sym + '<span class="ek-suit-mini">' + suit + '</span></div>' +
+               '</div>' +
+             '</div>';
+    }
+
+    function canPlayCard(card, room) {
+      var topCard = room.discardPile[room.discardPile.length - 1];
+      if (!topCard) return true;
+
+      if (room.pendingDraw > 0 && room.settings && room.settings.stackDraw) {
+        if (room.pendingDrawType === '+2') {
+          return card.v === '+2' || card.v === '+4';
+        }
+        if (room.pendingDrawType === '+4') {
+          return card.v === '+4';
+        }
+      }
+
+      if (card.c === 'wild') return true;
+      if (card.c === room.activeColor) return true;
+      if (card.v === topCard.v) return true;
+      return false;
+    }
+
+    function drawFromDeck(deck, discardPile, count) {
+      var drawn = [];
+      for (var i = 0; i < count; i++) {
+        if (deck.length === 0) {
+          if (discardPile.length <= 1) break;
+          var top = discardPile.pop();
+          var recycled = shuffleArray(discardPile);
+          for (var r = 0; r < recycled.length; r++) {
+            deck.push(recycled[r]);
+          }
+          discardPile.length = 0;
+          discardPile.push(top);
+        }
+        if (deck.length > 0) {
+          drawn.push(deck.pop());
+        }
+      }
+      return drawn;
+    }
+
+    function getNextIndex(currentIdx, dir, len, steps) {
+      var s = typeof steps === 'number' ? steps : 1;
+      var next = (currentIdx + dir * s) % len;
+      if (next < 0) next += len;
+      return next;
+    }
+
+    function sortHand(hand) {
+      var colorOrder = { red: 1, blue: 2, green: 3, yellow: 4, wild: 5 };
+      var copy = hand.slice();
+      copy.sort(function(a, b) {
+        var ca = colorOrder[a.c] || 9;
+        var cb = colorOrder[b.c] || 9;
+        if (ca !== cb) return ca - cb;
+        if (a.v < b.v) return -1;
+        if (a.v > b.v) return 1;
+        return 0;
+      });
+      return copy;
+    }
+
+    /* --- 6. STARTA TV-RUM (AUTO-HOST) --- */
+    function startTvHost() {
+      currentMode = 'tv';
+      var code = generateRoomCode();
+      currentRoomId = code;
+
+      var newRoom = {
+        roomId: code,
+        status: 'lobby',
+        createdAt: new Date().getTime(),
+        updatedAt: new Date().getTime(),
+        hostUid: null,
+        settings: {
+          startingCards: 7,
+          stackDraw: true
+        },
+        players: [],
+        deck: [],
+        discardPile: [],
+        activeColor: 'red',
+        currentTurnIndex: 0,
+        direction: 1,
+        pendingDraw: 0,
+        pendingDrawType: null,
+        lastAction: 'Väntar på spelare...',
+        oneLeftAlert: null,
+        winner: null
+      };
+
+      $('loading-status').innerHTML = 'Skapar TV-rum ' + code + '...';
+      showView('view-loading');
+
+      getRoomRef(code).set(newRoom).then(function() {
+        renderQrCode(code);
+        subscribeToRoom(code);
+      }).catch(function(err) {
+        $('loading-status').innerHTML = 'Kunde inte skapa rum: ' + err.message;
+      });
+    }
+
+    function renderQrCode(code) {
+      var qrEl = $('tv-qr-code');
+      qrEl.innerHTML = '';
+      var baseUrl = window.location.href.split('?')[0];
+      var joinUrl = baseUrl + '?room=' + code;
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrEl, {
+          text: joinUrl,
+          width: 180,
+          height: 180,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } else {
+        qrEl.innerHTML = '<div style="color:#0f172a;padding:12px;font-weight:bold;">' + joinUrl + '</div>';
+      }
+      $('tv-lobby-code').innerHTML = code;
+    }
+
+    /* --- 7. ANSLUT SOM MOBILSPELARE --- */
+    function openMobileJoin(prefillCode) {
+      currentMode = 'mobile';
+      if (prefillCode) {
+        $('input-room-code').value = prefillCode.toUpperCase();
+      }
+      try {
+        var savedName = window.localStorage.getItem('ettkvar_name');
+        if (savedName && !$('input-player-name').value) {
+          $('input-player-name').value = savedName;
+        }
+      } catch (e) {}
+      setVisible($('join-error-msg'), false);
+      showView('view-mobile-join');
+    }
+
+    function showJoinError(msg) {
+      var el = $('join-error-msg');
+      el.innerHTML = escapeHtml(msg);
+      setVisible(el, true);
+    }
+
+    function joinRoomAsPlayer() {
+      var code = $('input-room-code').value.replace(/[^a-zA-Z]/g, '').toUpperCase();
+      var name = $('input-player-name').value.replace(/^\s+|\s+$/g, '');
+
+      if (code.length !== 4) {
+        showJoinError('Ange en giltig 4-bokstävers rumskod.');
+        return;
+      }
+      if (name.length < 1) {
+        showJoinError('Skriv in ditt namn först.');
+        return;
+      }
+
+      try { window.localStorage.setItem('ettkvar_name', name); } catch (e) {}
+      setVisible($('join-error-msg'), false);
+      $('btn-mobile-join').disabled = true;
+
+      var ref = getRoomRef(code);
+      db.runTransaction(function(tx) {
+        return tx.get(ref).then(function(doc) {
+          if (!doc.exists) {
+            throw new Error('Hittade inget rum med kod ' + code + '.');
+          }
+          var data = doc.data();
+          var players = data.players || [];
+          var existingIdx = -1;
+          for (var i = 0; i < players.length; i++) {
+            if (players[i].uid === currentUser.uid) {
+              existingIdx = i;
+              break;
+            }
+          }
+
+          if (existingIdx !== -1) {
+            players[existingIdx].name = name;
+          } else {
+            if (data.status !== 'lobby') {
+              throw new Error('Spelet har redan startat i detta rum.');
+            }
+            if (players.length >= 6) {
+              throw new Error('Rummet är fullt (max 6 spelare).');
+            }
+            var isHost = players.length === 0 || !data.hostUid;
+            players.push({
+              uid: currentUser.uid,
+              name: name,
+              isHost: isHost,
+              hand: []
+            });
+            if (isHost) {
+              data.hostUid = currentUser.uid;
+            }
+          }
+
+          tx.update(ref, {
+            players: players,
+            hostUid: data.hostUid,
+            updatedAt: new Date().getTime()
+          });
+        });
+      }).then(function() {
+        $('btn-mobile-join').disabled = false;
+        currentRoomId = code;
+        subscribeToRoom(code);
+      }).catch(function(err) {
+        $('btn-mobile-join').disabled = false;
+        showJoinError(err.message || 'Kunde inte ansluta.');
+      });
+    }
+
+    /* --- 8. REALTIME-LYSSNARE PÅ RUMMET --- */
+    function subscribeToRoom(code) {
+      if (roomUnsubscribe) {
+        roomUnsubscribe();
+        roomUnsubscribe = null;
+      }
+      roomUnsubscribe = getRoomRef(code).onSnapshot(function(doc) {
+        if (!doc.exists) {
+          if (currentMode === 'mobile') {
+            alert('TV-rummet stängdes.');
+            openMobileJoin('');
+          }
+          return;
+        }
+        latestRoomData = doc.data();
+        if (currentMode === 'tv') {
+          renderTvState(latestRoomData);
+        } else {
+          renderMobileState(latestRoomData);
+        }
+      }, function(err) {
+        window.onerror('Firestore-lyssnare: ' + err.message, '', 0, 0);
+      });
+    }
+
+    /* --- 9. RENDERA TV-VYER --- */
+    function renderTvState(room) {
+      if (room.status === 'lobby') {
+        showView('view-tv-lobby');
+        renderTvLobby(room);
+      } else if (room.status === 'playing') {
+        showView('view-tv-game');
+        renderTvGame(room);
+      } else if (room.status === 'finished') {
+        showView('view-tv-winner');
+        $('tv-winner-name').innerHTML = escapeHtml(room.winner ? room.winner.name : 'Okänd');
+      }
+    }
+
+    function renderTvLobby(room) {
+      var players = room.players || [];
+      $('tv-lobby-count').innerHTML = players.length + ' / 6';
+      $('tv-setting-cards').innerHTML = room.settings ? room.settings.startingCards : 7;
+      $('tv-setting-stack').innerHTML = (room.settings && room.settings.stackDraw) ? 'På' : 'Av';
+
+      var listEl = $('tv-lobby-players');
+      if (players.length === 0) {
+        listEl.innerHTML = '<div class="text-gray-400 italic py-6 text-center">Väntar på första spelaren...</div>';
+        return;
+      }
+
+      var html = '';
+      for (var i = 0; i < players.length; i++) {
+        var p = players[i];
+        var crown = p.isHost ? '<span style="color:#facc15;margin-right:6px;">👑</span>' : '';
+        html += '<div class="flex items-center justify-between px-4 py-3 rounded-xl" style="background-color: rgba(15,23,42,0.7); border: 1px solid #334155;">' +
+                  '<div class="font-bold text-lg">' + crown + escapeHtml(p.name) + '</div>' +
+                  '<div class="text-xs font-bold uppercase px-2 py-1 rounded" style="background-color:#16a34a;color:#fff;">Redo</div>' +
+                '</div>';
+      }
+      listEl.innerHTML = html;
+    }
+
+    function renderTvGame(room) {
+      $('tv-game-code').innerHTML = room.roomId;
+      $('tv-direction-badge').innerHTML = room.direction === 1 ? 'Riktning: ↻ Medsols' : 'Riktning: ↺ Motsols';
+      $('tv-deck-count').innerHTML = room.deck ? room.deck.length : 0;
+      $('tv-last-action').innerHTML = escapeHtml(room.lastAction || '');
+
+      /* Straffkort-badge */
+      var pendingEl = $('tv-pending-badge');
+      if (room.pendingDraw > 0) {
+        pendingEl.innerHTML = 'STRAFFKORT PÅ BORDET: +' + room.pendingDraw;
+        setVisible(pendingEl, true);
+      } else {
+        setVisible(pendingEl, false);
+      }
+
+      /* Toppkortet på slänghögen */
+      var topCard = room.discardPile && room.discardPile.length > 0
+        ? room.discardPile[room.discardPile.length - 1]
+        : null;
+      if (topCard) {
+        $('tv-discard-slot').innerHTML = renderCardHtml(topCard, 'ek-card-lg', '');
+      }
+
+      /* Aktiv färg */
+      var pill = $('tv-active-color-pill');
+      pill.innerHTML = (COLOR_SUITS[room.activeColor] || '') + ' ' + (COLOR_NAMES[room.activeColor] || room.activeColor);
+      pill.className = 'px-3 py-0.5 rounded-full text-sm font-black uppercase color-pill-' + room.activeColor;
+
+      /* Spelarplatser med kortbaksidor */
+      var players = room.players || [];
+      var topHtml = '';
+      var bottomHtml = '';
+      var splitPoint = players.length <= 3 ? players.length : Math.ceil(players.length / 2);
+
+      for (var i = 0; i < players.length; i++) {
+        var p = players[i];
+        var handLen = p.hand ? p.hand.length : 0;
+        var isTurn = i === room.currentTurnIndex;
+        var isOneLeft = handLen === 1;
+
+        var seatCls = 'tv-seat';
+        if (isOneLeft) seatCls += ' one-card-warning';
+        else if (isTurn) seatCls += ' active-turn';
+
+        var badgeHtml = '';
+        if (isOneLeft) {
+          badgeHtml = '<span class="px-2 py-0.5 rounded-full text-xs font-black" style="background-color:#ef4444;color:#fff;">⚠️ ETT KVAR!</span>';
+        } else if (isTurn) {
+          badgeHtml = '<span class="px-2 py-0.5 rounded-full text-xs font-black" style="background-color:#facc15;color:#0f172a;">TUR</span>';
+        }
+
+        /* Bygg baksidor av korten (max 12 synliga + extra-räknare) */
+        var maxShown = 12;
+        var shownCount = handLen > maxShown ? maxShown : handLen;
+        var fanHtml = '<div class="mini-back-fan">';
+        for (var c = 0; c < shownCount; c++) {
+          var backCls = 'mini-card-back' + (isOneLeft ? ' danger-one' : '');
+          fanHtml += '<div class="' + backCls + '">1!</div>';
+        }
+        if (handLen > maxShown) {
+          fanHtml += '<span class="mini-extra-count">+' + (handLen - maxShown) + '</span>';
+        }
+        fanHtml += '</div>';
+
+        var seatHtml = '<div class="' + seatCls + '">' +
+                         '<div class="flex items-center justify-between" style="gap: 8px;">' +
+                           '<div class="font-extrabold text-base truncate">' + (p.isHost ? '👑 ' : '') + escapeHtml(p.name) + '</div>' +
+                           badgeHtml +
+                         '</div>' +
+                         fanHtml +
+                         '<div class="text-center text-xs font-bold mt-1" style="color: ' + (isOneLeft ? '#fca5a5' : '#94a3b8') + ';">' +
+                           handLen + (handLen === 1 ? ' kort kvar!' : ' kort') +
+                         '</div>' +
+                       '</div>';
+
+        if (i < splitPoint) {
+          topHtml += seatHtml;
+        } else {
+          bottomHtml += seatHtml;
+        }
+      }
+
+      $('tv-seats-top').innerHTML = topHtml;
+      $('tv-seats-bottom').innerHTML = bottomHtml;
+
+      /* Varningsbanner när någon precis gick ner till 1 kort */
+      if (room.oneLeftAlert && room.oneLeftAlert.ts && room.oneLeftAlert.ts > lastOneLeftAlertTs) {
+        lastOneLeftAlertTs = room.oneLeftAlert.ts;
+        triggerTvOneLeftBanner(room.oneLeftAlert.name);
+      }
+    }
+
+    function triggerTvOneLeftBanner(playerName) {
+      var banner = $('tv-one-left-banner');
+      $('tv-one-left-text').innerHTML = escapeHtml(playerName) + ' har bara ETT KVAR!';
+      setVisible(banner, true);
+      playAlertBeep();
+
+      if (oneLeftBannerTimer) clearTimeout(oneLeftBannerTimer);
+      oneLeftBannerTimer = setTimeout(function() {
+        setVisible(banner, false);
+      }, 4500);
+    }
+
+    /* --- 10. RENDERA MOBIL-VYER --- */
+    function findMyPlayer(room) {
+      var players = room.players || [];
+      for (var i = 0; i < players.length; i++) {
+        if (players[i].uid === currentUser.uid) {
+          return { player: players[i], index: i };
+        }
+      }
+      return null;
+    }
+
+    function renderMobileState(room) {
+      var me = findMyPlayer(room);
+      if (!me) {
+        openMobileJoin(room.roomId);
+        return;
+      }
+
+      if (room.status === 'lobby') {
+        showView('view-mobile-lobby');
+        renderMobileLobby(room, me.player);
+      } else if (room.status === 'playing') {
+        tryLockLandscape();
+        showView('view-mobile-game');
+        renderMobileGame(room, me.player, me.index);
+      } else if (room.status === 'finished') {
+        showView('view-mobile-winner');
+        renderMobileWinner(room, me.player);
+      }
+    }
+
+    function renderMobileLobby(room, myPlayer) {
+      var players = room.players || [];
+      $('mobile-lobby-code').innerHTML = room.roomId;
+      $('mobile-lobby-me').innerHTML = escapeHtml(myPlayer.name);
+      $('mobile-lobby-count').innerHTML = players.length;
+
+      setVisible($('mobile-host-badge'), myPlayer.isHost);
+      setVisible($('mobile-host-controls'), myPlayer.isHost);
+      setVisible($('mobile-guest-wait'), !myPlayer.isHost);
+
+      var html = '';
+      for (var i = 0; i < players.length; i++) {
+        var p = players[i];
+        html += '<div class="flex items-center justify-between px-3 py-2 rounded-lg" style="background-color: rgba(15,23,42,0.65);">' +
+                  '<span class="font-bold">' + (p.isHost ? '👑 ' : '') + escapeHtml(p.name) + '</span>' +
+                  (p.uid === currentUser.uid ? '<span class="text-xs" style="color:#facc15;">(Du)</span>' : '') +
+                '</div>';
+      }
+      $('mobile-lobby-players').innerHTML = html;
+
+      if (myPlayer.isHost) {
+        var startCards = room.settings ? room.settings.startingCards : 7;
+        var cardBtns = document.querySelectorAll('.btn-setting-cards');
+        for (var b = 0; b < cardBtns.length; b++) {
+          var val = parseInt(cardBtns[b].getAttribute('data-val'), 10);
+          if (val === startCards) {
+            cardBtns[b].style.backgroundColor = '#facc15';
+            cardBtns[b].style.color = '#0f172a';
+          } else {
+            cardBtns[b].style.backgroundColor = '#334155';
+            cardBtns[b].style.color = '#f8fafc';
+          }
+        }
+        var stackOn = room.settings ? room.settings.stackDraw : true;
+        var stackBtn = $('btn-toggle-stack');
+        stackBtn.innerHTML = stackOn ? 'På' : 'Av';
+        stackBtn.style.backgroundColor = stackOn ? '#16a34a' : '#334155';
+
+        var startBtn = $('btn-host-start');
+        startBtn.disabled = players.length < 2;
+        $('host-start-hint').innerHTML = players.length < 2
+          ? 'Minst 2 spelare krävs för att starta.'
+          : 'Redo att spela med ' + players.length + ' spelare!';
+      }
+    }
+
+    function renderMobileGame(room, myPlayer, myIndex) {
+      var isMyTurn = room.currentTurnIndex === myIndex;
+      var activePlayer = room.players[room.currentTurnIndex];
+
+      $('mobile-game-me').innerHTML = escapeHtml(myPlayer.name);
+      $('mobile-hand-count').innerHTML = myPlayer.hand.length + ' kort';
+
+      var colorPill = $('mobile-active-color');
+      colorPill.innerHTML = (COLOR_SUITS[room.activeColor] || '') + ' ' + (COLOR_NAMES[room.activeColor] || '');
+      colorPill.className = 'px-2 py-0.5 rounded-full text-xs font-black uppercase color-pill-' + room.activeColor;
+
+      var topCard = room.discardPile[room.discardPile.length - 1];
+      if (topCard) {
+        $('mobile-mini-topcard').innerHTML = renderCardHtml(topCard, 'ek-card-sm', '');
+      }
+
+      var statusEl = $('mobile-turn-status');
+      if (isMyTurn) {
+        if (room.pendingDraw > 0) {
+          statusEl.innerHTML = 'DIN TUR – Lägg +' + (room.pendingDrawType === '+4' ? '4' : '2/+4') + ' eller dra ' + room.pendingDraw + '!';
+          statusEl.style.color = '#fca5a5';
+        } else {
+          statusEl.innerHTML = 'DIN TUR – Välj ett kort att lägga!';
+          statusEl.style.color = '#facc15';
+        }
+      } else {
+        statusEl.innerHTML = 'Väntar på ' + escapeHtml(activePlayer ? activePlayer.name : '...');
+        statusEl.style.color = '#94a3b8';
+      }
+
+      /* Dra-knapp */
+      var drawBtn = $('btn-mobile-draw');
+      drawBtn.disabled = !isMyTurn || isProcessingMove;
+      if (isMyTurn && room.pendingDraw > 0) {
+        drawBtn.innerHTML = 'Dra +' + room.pendingDraw + ' kort';
+        drawBtn.style.backgroundColor = '#ef4444';
+        drawBtn.style.color = '#ffffff';
+      } else {
+        drawBtn.innerHTML = 'Dra kort';
+        drawBtn.style.backgroundColor = isMyTurn ? '#eab308' : '#475569';
+        drawBtn.style.color = isMyTurn ? '#0f172a' : '#94a3b8';
+      }
+
+      /* Rendera korthand */
+      var sorted = sortHand(myPlayer.hand || []);
+      var handHtml = '';
+      for (var i = 0; i < sorted.length; i++) {
+        var card = sorted[i];
+        var playable = isMyTurn && canPlayCard(card, room);
+        var extra = 'mobile-hand-card ' + (playable ? 'playable' : (isMyTurn ? 'unplayable' : ''));
+        handHtml += renderCardHtml(card, '', extra);
+      }
+      var scrollEl = $('mobile-hand-scroll');
+      scrollEl.innerHTML = handHtml;
+
+      /* Klicklyssnare på korten */
+      var cardEls = scrollEl.querySelectorAll('.mobile-hand-card');
+      for (var k = 0; k < cardEls.length; k++) {
+        cardEls[k].onclick = onMobileCardClick;
+      }
+    }
+
+    function renderMobileWinner(room, myPlayer) {
+      $('mobile-winner-name').innerHTML = escapeHtml(room.winner ? room.winner.name : 'Okänd');
+      setVisible($('mobile-winner-host-actions'), myPlayer.isHost);
+      setVisible($('mobile-winner-guest-msg'), !myPlayer.isHost);
+    }
+
+    /* --- 11. SPELLEDAR-ÅTGÄRDER --- */
+    function updateHostSetting(key, val) {
+      if (!currentRoomId || !latestRoomData) return;
+      var newSettings = {
+        startingCards: latestRoomData.settings ? latestRoomData.settings.startingCards : 7,
+        stackDraw: latestRoomData.settings ? latestRoomData.settings.stackDraw : true
+      };
+      newSettings[key] = val;
+      getRoomRef(currentRoomId).update({
+        settings: newSettings,
+        updatedAt: new Date().getTime()
+      });
+    }
+
+    function startNewRound() {
+      if (!currentRoomId || !latestRoomData) return;
+      var players = latestRoomData.players || [];
+      if (players.length < 2) return;
+
+      var startCount = latestRoomData.settings ? latestRoomData.settings.startingCards : 7;
+      var deck = createDeck();
+      var updatedPlayers = [];
+
+      for (var i = 0; i < players.length; i++) {
+        var hand = [];
+        for (var c = 0; c < startCount; c++) {
+          hand.push(deck.pop());
+        }
+        updatedPlayers.push({
+          uid: players[i].uid,
+          name: players[i].name,
+          isHost: players[i].isHost,
+          hand: hand
+        });
+      }
+
+      /* Hitta ett vanligt sifferkort som första kort på bordet */
+      var firstCard = null;
+      var attempts = 0;
+      while (!firstCard && attempts < deck.length) {
+        var candidate = deck.pop();
+        if (candidate.c !== 'wild' && candidate.v !== 'skip' && candidate.v !== 'reverse' && candidate.v !== '+2') {
+          firstCard = candidate;
+        } else {
+          deck.unshift(candidate);
+        }
+        attempts++;
+      }
+      if (!firstCard) firstCard = deck.pop();
+
+      var startIdx = Math.floor(Math.random() * updatedPlayers.length);
+
+      getRoomRef(currentRoomId).update({
+        status: 'playing',
+        players: updatedPlayers,
+        deck: deck,
+        discardPile: [firstCard],
+        activeColor: firstCard.c === 'wild' ? 'red' : firstCard.c,
+        currentTurnIndex: startIdx,
+        direction: 1,
+        pendingDraw: 0,
+        pendingDrawType: null,
+        lastAction: 'Spelet startade! ' + updatedPlayers[startIdx].name + ' börjar.',
+        oneLeftAlert: null,
+        winner: null,
+        updatedAt: new Date().getTime()
+      });
+    }
+
+    function returnToLobby() {
+      if (!currentRoomId) return;
+      getRoomRef(currentRoomId).update({
+        status: 'lobby',
+        winner: null,
+        oneLeftAlert: null,
+        updatedAt: new Date().getTime()
+      });
+    }
+
+    /* --- 12. SPELDRAG (LÄGG KORT / DRA KORT) --- */
+    function onMobileCardClick() {
+      if (isProcessingMove || !latestRoomData || latestRoomData.status !== 'playing') return;
+      var me = findMyPlayer(latestRoomData);
+      if (!me || latestRoomData.currentTurnIndex !== me.index) return;
+
+      var cardId = this.getAttribute('data-card-id');
+      var card = null;
+      for (var i = 0; i < me.player.hand.length; i++) {
+        if (me.player.hand[i].id === cardId) {
+          card = me.player.hand[i];
+          break;
+        }
+      }
+      if (!card || !canPlayCard(card, latestRoomData)) return;
+
+      if (card.c === 'wild') {
+        pendingWildCardId = card.id;
+        setVisible($('modal-color-picker'), true);
+      } else {
+        executePlayCard(card.id, card.c);
+      }
+    }
+
+    function executePlayCard(cardId, chosenColor) {
+      if (isProcessingMove || !currentRoomId) return;
+      isProcessingMove = true;
+      var ref = getRoomRef(currentRoomId);
+
+      db.runTransaction(function(tx) {
+        return tx.get(ref).then(function(doc) {
+          if (!doc.exists) return;
+          var room = doc.data();
+          if (room.status !== 'playing') return;
+
+          var pIdx = room.currentTurnIndex;
+          var player = room.players[pIdx];
+          if (!player || player.uid !== currentUser.uid) return;
+
+          var cardIdx = -1;
+          for (var i = 0; i < player.hand.length; i++) {
+            if (player.hand[i].id === cardId) {
+              cardIdx = i;
+              break;
+            }
+          }
+          if (cardIdx === -1) return;
+
+          var card = player.hand[cardIdx];
+          if (!canPlayCard(card, room)) return;
+
+          /* Ta bort kort från handen och lägg på slänghögen */
+          player.hand.splice(cardIdx, 1);
+          room.discardPile.push(card);
+          room.activeColor = card.c === 'wild' ? chosenColor : card.c;
+
+          var pLen = room.players.length;
+          var nextDir = room.direction;
+          var step = 1;
+          var actionText = player.name + ' lade ' + getCardLabel(card);
+          if (card.c === 'wild') {
+            actionText += ' (valde ' + COLOR_NAMES[chosenColor] + ')';
+          }
+
+          /* Kontrollera vinst */
+          if (
