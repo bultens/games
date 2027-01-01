@@ -16,6 +16,9 @@
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
 
+  <!-- Försök läsa in firebase-config.js direkt (om den använder var/window.firebaseConfig) -->
+  <script src="firebase-config.js" onerror="window.__configScriptFailed = true;"></script>
+
   <style>
     /* Grundläggande fallbacks för Smart TV (Tizen/WebOS) */
     * {
@@ -481,7 +484,10 @@
        ========================================================= -->
   <div id="view-loading" class="w-full h-full flex-center flex-col p-6 text-center">
     <div style="font-size: 46px; font-weight: 900; color: #facc15; letter-spacing: 2px;">ETT KVAR!</div>
-    <div id="loading-status" class="mt-3 text-lg text-gray-300">Ansluter till spelservern...</div>
+    <div id="loading-status" class="mt-3 text-lg text-gray-300">Startar spelet...</div>
+    <div id="loading-actions" class="hidden-view mt-5 flex" style="gap: 12px;">
+      <button id="btn-retry-init" class="btn-primary px-5 py-2.5 text-sm">Försök igen</button>
+    </div>
   </div>
 
   <!-- =========================================================
@@ -785,14 +791,25 @@
        ========================================================= -->
   <script>
     /* --- 1. DOLD FELRUTA FÖR SMART TV --- */
-    window.onerror = function(msg, url, lineNo, colNo) {
+    function showTvError(text) {
       var box = document.getElementById('tv-error-box');
       if (box) {
         box.style.display = 'block';
-        box.innerHTML = '<strong>TV-fel:</strong> ' + msg + ' (rad ' + lineNo + ':' + colNo + ')';
+        box.innerHTML = '<strong>TV-fel:</strong> ' + text;
       }
+    }
+
+    window.onerror = function(msg, url, lineNo, colNo) {
+      showTvError(msg + ' (rad ' + lineNo + ':' + colNo + ')');
       return false;
     };
+
+    if (window.addEventListener) {
+      window.addEventListener('unhandledrejection', function(evt) {
+        var reason = evt && evt.reason ? (evt.reason.message || String(evt.reason)) : 'Okänt Promise-fel';
+        showTvError(reason);
+      });
+    }
 
     /* --- 2. KONSTANTER & GLOBAL STATE --- */
     var APP_ID = 'ett-kvar-web';
@@ -808,6 +825,7 @@
     var oneLeftBannerTimer = null;
     var ignorePortraitWarning = false;
     var isProcessingMove = false;
+    var appInitialized = false;
 
     var COLORS = ['red', 'blue', 'green', 'yellow'];
     var COLOR_NAMES = {
@@ -830,6 +848,16 @@
       return document.getElementById(id);
     }
 
+    function setLoadingMessage(msg, isError) {
+      var el = $('loading-status');
+      if (el) {
+        el.innerHTML = isError
+          ? '<span style="color:#fca5a5;">' + escapeHtml(msg) + '</span>'
+          : escapeHtml(msg);
+      }
+      setVisible($('loading-actions'), !!isError);
+    }
+
     function showView(viewId) {
       var ids = [
         'view-loading', 'view-menu',
@@ -840,7 +868,7 @@
         var el = $(ids[i]);
         if (el) {
           if (ids[i] === viewId) {
-            el.className = el.className.replace(/\bhidden-view\b/g, '').trim();
+            el.className = el.className.replace(/\bhidden-view\b/g, '').replace(/^\s+|\s+$/g, '');
           } else if (el.className.indexOf('hidden-view') === -1) {
             el.className = el.className + ' hidden-view';
           }
@@ -852,7 +880,7 @@
     function setVisible(el, visible) {
       if (!el) return;
       if (visible) {
-        el.className = el.className.replace(/\bhidden-view\b/g, '').trim();
+        el.className = el.className.replace(/\bhidden-view\b/g, '').replace(/^\s+|\s+$/g, '');
       } else if (el.className.indexOf('hidden-view') === -1) {
         el.className = el.className + ' hidden-view';
       }
@@ -923,16 +951,17 @@
         gain.connect(ctx.destination);
         osc.start();
         osc.stop(ctx.currentTime + 0.42);
-      } catch (e) {
-        // Ignorera om webbläsaren blockerar ljud utan klick
-      }
+      } catch (e) {}
     }
 
     /* Försök låsa mobilen i horisontellt läge */
     function tryLockLandscape() {
       try {
         if (window.screen && window.screen.orientation && window.screen.orientation.lock) {
-          window.screen.orientation.lock('landscape').catch(function() {});
+          var p = window.screen.orientation.lock('landscape');
+          if (p && p['catch']) {
+            p['catch'](function() {});
+          }
         }
       } catch (e) {}
     }
@@ -952,41 +981,77 @@
     window.addEventListener('resize', checkOrientationOverlay);
     window.addEventListener('orientationchange', checkOrientationOverlay);
 
-    /* --- 4. LÄS IN FIREBASE-CONFIG.JS (STÖD FÖR BÅDE VAR OCH EXPORT) --- */
+    /* --- 4. LÄS IN FIREBASE-CONFIG.JS (BÅDE DIREKT VAR & XHR-FALLBACK FÖR EXPORT) --- */
     function loadFirebaseConfig(callback) {
-      if (typeof window.firebaseConfig !== 'undefined' && window.firebaseConfig && window.firebaseConfig.apiKey) {
+      /* 1) Redan inläst via <script src="firebase-config.js"> */
+      try {
+        if (typeof firebaseConfig !== 'undefined' && firebaseConfig && firebaseConfig.apiKey) {
+          window.firebaseConfig = firebaseConfig;
+          callback(null, firebaseConfig);
+          return;
+        }
+      } catch (e) {}
+
+      if (window.firebaseConfig && window.firebaseConfig.apiKey) {
         callback(null, window.firebaseConfig);
         return;
       }
-      var xhr = new XMLHttpRequest();
-      xhr.open('GET', 'firebase-config.js?t=' + (new Date().getTime()), true);
-      xhr.onreadystatechange = function() {
-        if (xhr.readyState !== 4) return;
-        if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
-          try {
-            var text = xhr.responseText;
-            var startIdx = text.indexOf('{');
-            var endIdx = text.lastIndexOf('}');
-            if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
-              callback('Kunde inte hitta firebaseConfig-objektet i firebase-config.js');
-              return;
+
+      /* 2) Fallback via XMLHttpRequest (stödjer t.ex. export const firebaseConfig = {...}) */
+      var done = false;
+      function finish(err, cfg) {
+        if (done) return;
+        done = true;
+        callback(err, cfg);
+      }
+
+      try {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', 'firebase-config.js?t=' + (new Date().getTime()), true);
+        xhr.timeout = 8000;
+
+        xhr.ontimeout = function() {
+          finish('Timeout vid inläsning av firebase-config.js.');
+        };
+        xhr.onerror = function() {
+          finish('Nätverksfel vid inläsning av firebase-config.js (öppna sidan via webbserver/GitHub Pages).');
+        };
+        xhr.onreadystatechange = function() {
+          if (xhr.readyState !== 4) return;
+          if ((xhr.status >= 200 && xhr.status < 300) || (xhr.status === 0 && xhr.responseText)) {
+            try {
+              var text = xhr.responseText;
+              var match = text.match(/firebaseConfig\s*=\s*(\{[\s\S]*?\})/);
+              var objText = match ? match[1] : null;
+              if (!objText) {
+                var startIdx = text.indexOf('{');
+                var endIdx = text.lastIndexOf('}');
+                if (startIdx !== -1 && endIdx > startIdx) {
+                  objText = text.substring(startIdx, endIdx + 1);
+                }
+              }
+              if (!objText) {
+                finish('Hittade inget firebaseConfig-objekt i firebase-config.js.');
+                return;
+              }
+              var parsed = (new Function('return (' + objText + ');'))();
+              if (parsed && parsed.apiKey) {
+                window.firebaseConfig = parsed;
+                finish(null, parsed);
+              } else {
+                finish('firebase-config.js saknar giltig apiKey.');
+              }
+            } catch (err) {
+              finish('Fel vid tolkning av firebase-config.js: ' + err.message);
             }
-            var objText = text.substring(startIdx, endIdx + 1);
-            var parsed = (new Function('return (' + objText + ');'))();
-            if (parsed && parsed.apiKey) {
-              window.firebaseConfig = parsed;
-              callback(null, parsed);
-            } else {
-              callback('firebase-config.js saknar giltig apiKey.');
-            }
-          } catch (err) {
-            callback('Fel vid tolkning av firebase-config.js: ' + err.message);
+          } else {
+            finish('Kunde inte hitta firebase-config.js (HTTP ' + xhr.status + '). Kontrollera att filen ligger i samma mapp.');
           }
-        } else {
-          callback('Kunde inte ladda firebase-config.js (HTTP ' + xhr.status + '). Kontrollera att filen ligger i samma mapp.');
-        }
-      };
-      xhr.send();
+        };
+        xhr.send();
+      } catch (sendErr) {
+        finish('Kunde inte läsa firebase-config.js: ' + sendErr.message);
+      }
     }
 
     /* --- 5. KORTLEK & SPELREGLER --- */
@@ -1138,14 +1203,25 @@
         winner: null
       };
 
-      $('loading-status').innerHTML = 'Skapar TV-rum ' + code + '...';
+      setLoadingMessage('Skapar TV-rum ' + code + '...', false);
       showView('view-loading');
 
+      var setFinished = false;
+      var setTimer = setTimeout(function() {
+        if (!setFinished) {
+          setLoadingMessage('Firestore svarar inte. Kontrollera nätverk och Firestore-regler för /artifacts/' + APP_ID + '/...', true);
+        }
+      }, 10000);
+
       getRoomRef(code).set(newRoom).then(function() {
+        setFinished = true;
+        clearTimeout(setTimer);
         renderQrCode(code);
         subscribeToRoom(code);
-      }).catch(function(err) {
-        $('loading-status').innerHTML = 'Kunde inte skapa rum: ' + err.message;
+      })['catch'](function(err) {
+        setFinished = true;
+        clearTimeout(setTimer);
+        setLoadingMessage('Kunde inte skapa rum: ' + (err && err.message ? err.message : String(err)), true);
       });
     }
 
@@ -1255,9 +1331,9 @@
         $('btn-mobile-join').disabled = false;
         currentRoomId = code;
         subscribeToRoom(code);
-      }).catch(function(err) {
+      })['catch'](function(err) {
         $('btn-mobile-join').disabled = false;
-        showJoinError(err.message || 'Kunde inte ansluta.');
+        showJoinError(err && err.message ? err.message : 'Kunde inte ansluta.');
       });
     }
 
@@ -1282,7 +1358,7 @@
           renderMobileState(latestRoomData);
         }
       }, function(err) {
-        window.onerror('Firestore-lyssnare: ' + err.message, '', 0, 0);
+        showTvError('Firestore-lyssnare: ' + (err && err.message ? err.message : String(err)));
       });
     }
 
@@ -1330,7 +1406,6 @@
       $('tv-deck-count').innerHTML = room.deck ? room.deck.length : 0;
       $('tv-last-action').innerHTML = escapeHtml(room.lastAction || '');
 
-      /* Straffkort-badge */
       var pendingEl = $('tv-pending-badge');
       if (room.pendingDraw > 0) {
         pendingEl.innerHTML = 'STRAFFKORT PÅ BORDET: +' + room.pendingDraw;
@@ -1339,7 +1414,6 @@
         setVisible(pendingEl, false);
       }
 
-      /* Toppkortet på slänghögen */
       var topCard = room.discardPile && room.discardPile.length > 0
         ? room.discardPile[room.discardPile.length - 1]
         : null;
@@ -1347,12 +1421,10 @@
         $('tv-discard-slot').innerHTML = renderCardHtml(topCard, 'ek-card-lg', '');
       }
 
-      /* Aktiv färg */
       var pill = $('tv-active-color-pill');
       pill.innerHTML = (COLOR_SUITS[room.activeColor] || '') + ' ' + (COLOR_NAMES[room.activeColor] || room.activeColor);
       pill.className = 'px-3 py-0.5 rounded-full text-sm font-black uppercase color-pill-' + room.activeColor;
 
-      /* Spelarplatser med kortbaksidor */
       var players = room.players || [];
       var topHtml = '';
       var bottomHtml = '';
@@ -1375,7 +1447,6 @@
           badgeHtml = '<span class="px-2 py-0.5 rounded-full text-xs font-black" style="background-color:#facc15;color:#0f172a;">TUR</span>';
         }
 
-        /* Bygg baksidor av korten (max 12 synliga + extra-räknare) */
         var maxShown = 12;
         var shownCount = handLen > maxShown ? maxShown : handLen;
         var fanHtml = '<div class="mini-back-fan">';
@@ -1409,7 +1480,6 @@
       $('tv-seats-top').innerHTML = topHtml;
       $('tv-seats-bottom').innerHTML = bottomHtml;
 
-      /* Varningsbanner när någon precis gick ner till 1 kort */
       if (room.oneLeftAlert && room.oneLeftAlert.ts && room.oneLeftAlert.ts > lastOneLeftAlertTs) {
         lastOneLeftAlertTs = room.oneLeftAlert.ts;
         triggerTvOneLeftBanner(room.oneLeftAlert.name);
@@ -1535,7 +1605,6 @@
         statusEl.style.color = '#94a3b8';
       }
 
-      /* Dra-knapp */
       var drawBtn = $('btn-mobile-draw');
       drawBtn.disabled = !isMyTurn || isProcessingMove;
       if (isMyTurn && room.pendingDraw > 0) {
@@ -1548,7 +1617,6 @@
         drawBtn.style.color = isMyTurn ? '#0f172a' : '#94a3b8';
       }
 
-      /* Rendera korthand */
       var sorted = sortHand(myPlayer.hand || []);
       var handHtml = '';
       for (var i = 0; i < sorted.length; i++) {
@@ -1560,7 +1628,6 @@
       var scrollEl = $('mobile-hand-scroll');
       scrollEl.innerHTML = handHtml;
 
-      /* Klicklyssnare på korten */
       var cardEls = scrollEl.querySelectorAll('.mobile-hand-card');
       for (var k = 0; k < cardEls.length; k++) {
         cardEls[k].onclick = onMobileCardClick;
@@ -1609,7 +1676,6 @@
         });
       }
 
-      /* Hitta ett vanligt sifferkort som första kort på bordet */
       var firstCard = null;
       var attempts = 0;
       while (!firstCard && attempts < deck.length) {
@@ -1703,7 +1769,6 @@
           var card = player.hand[cardIdx];
           if (!canPlayCard(card, room)) return;
 
-          /* Ta bort kort från handen och lägg på slänghögen */
           player.hand.splice(cardIdx, 1);
           room.discardPile.push(card);
           room.activeColor = card.c === 'wild' ? chosenColor : card.c;
@@ -1716,5 +1781,260 @@
             actionText += ' (valde ' + COLOR_NAMES[chosenColor] + ')';
           }
 
-          /* Kontrollera vinst */
-          if (
+          if (player.hand.length === 0) {
+            tx.update(ref, {
+              players: room.players,
+              discardPile: room.discardPile,
+              activeColor: room.activeColor,
+              status: 'finished',
+              winner: { uid: player.uid, name: player.name },
+              lastAction: player.name + ' lade sitt sista kort och VANN!',
+              updatedAt: new Date().getTime()
+            });
+            return;
+          }
+
+          var oneLeftAlert = room.oneLeftAlert;
+          if (player.hand.length === 1) {
+            oneLeftAlert = {
+              name: player.name,
+              uid: player.uid,
+              ts: new Date().getTime()
+            };
+          }
+
+          if (card.v === 'reverse') {
+            if (pLen === 2) {
+              step = 2;
+              actionText += ' – får lägga igen!';
+            } else {
+              nextDir = nextDir * -1;
+              actionText += ' – spelriktningen vände!';
+            }
+          } else if (card.v === 'skip') {
+            var skipped = room.players[getNextIndex(pIdx, nextDir, pLen, 1)];
+            step = 2;
+            actionText += ' – ' + skipped.name + ' hoppas över!';
+          } else if (card.v === '+2' || card.v === '+4') {
+            var amount = card.v === '+4' ? 4 : 2;
+            if (room.settings && room.settings.stackDraw) {
+              room.pendingDraw = (room.pendingDraw || 0) + amount;
+              room.pendingDrawType = card.v;
+              actionText += ' (totalt +' + room.pendingDraw + ' på bordet!)';
+            } else {
+              var victimIdx = getNextIndex(pIdx, nextDir, pLen, 1);
+              var drawn = drawFromDeck(room.deck, room.discardPile, amount);
+              for (var d = 0; d < drawn.length; d++) {
+                room.players[victimIdx].hand.push(drawn[d]);
+              }
+              step = 2;
+              actionText += ' – ' + room.players[victimIdx].name + ' drog ' + drawn.length + ' kort!';
+            }
+          }
+
+          var nextTurnIdx = getNextIndex(pIdx, nextDir, pLen, step);
+
+          tx.update(ref, {
+            players: room.players,
+            deck: room.deck,
+            discardPile: room.discardPile,
+            activeColor: room.activeColor,
+            direction: nextDir,
+            currentTurnIndex: nextTurnIdx,
+            pendingDraw: room.pendingDraw || 0,
+            pendingDrawType: room.pendingDraw > 0 ? room.pendingDrawType : null,
+            lastAction: actionText,
+            oneLeftAlert: oneLeftAlert,
+            updatedAt: new Date().getTime()
+          });
+        });
+      }).then(function() {
+        isProcessingMove = false;
+      })['catch'](function(err) {
+        isProcessingMove = false;
+        showTvError('Dragfel: ' + (err && err.message ? err.message : String(err)));
+      });
+    }
+
+    function executeDrawCard() {
+      if (isProcessingMove || !currentRoomId) return;
+      isProcessingMove = true;
+      var ref = getRoomRef(currentRoomId);
+
+      db.runTransaction(function(tx) {
+        return tx.get(ref).then(function(doc) {
+          if (!doc.exists) return;
+          var room = doc.data();
+          if (room.status !== 'playing') return;
+
+          var pIdx = room.currentTurnIndex;
+          var player = room.players[pIdx];
+          if (!player || player.uid !== currentUser.uid) return;
+
+          var countToDraw = room.pendingDraw > 0 ? room.pendingDraw : 1;
+          var drawn = drawFromDeck(room.deck, room.discardPile, countToDraw);
+          for (var i = 0; i < drawn.length; i++) {
+            player.hand.push(drawn[i]);
+          }
+
+          var nextTurnIdx = getNextIndex(pIdx, room.direction, room.players.length, 1);
+          var actionText = countToDraw > 1
+            ? player.name + ' tog ' + drawn.length + ' straffkort.'
+            : player.name + ' drog ett kort.';
+
+          tx.update(ref, {
+            players: room.players,
+            deck: room.deck,
+            discardPile: room.discardPile,
+            currentTurnIndex: nextTurnIdx,
+            pendingDraw: 0,
+            pendingDrawType: null,
+            lastAction: actionText,
+            updatedAt: new Date().getTime()
+          });
+        });
+      }).then(function() {
+        isProcessingMove = false;
+      })['catch'](function(err) {
+        isProcessingMove = false;
+        showTvError('Drafel: ' + (err && err.message ? err.message : String(err)));
+      });
+    }
+
+    /* --- 13. KOPPLA KNAPPAR & EVENT --- */
+    function bindEvents() {
+      $('btn-retry-init').onclick = function() {
+        appInitialized = false;
+        initApp();
+      };
+
+      $('btn-tv-cancel').onclick = function() {
+        if (roomUnsubscribe) {
+          roomUnsubscribe();
+          roomUnsubscribe = null;
+        }
+        currentMode = null;
+        showView('view-menu');
+      };
+
+      $('btn-menu-tv').onclick = function() {
+        startTvHost();
+      };
+
+      $('btn-menu-mobile').onclick = function() {
+        openMobileJoin('');
+      };
+
+      $('btn-mobile-join').onclick = joinRoomAsPlayer;
+
+      $('btn-host-start').onclick = startNewRound;
+      $('btn-mobile-play-again').onclick = startNewRound;
+      $('btn-mobile-back-lobby').onclick = returnToLobby;
+      $('btn-mobile-draw').onclick = executeDrawCard;
+
+      var cardBtns = document.querySelectorAll('.btn-setting-cards');
+      for (var i = 0; i < cardBtns.length; i++) {
+        cardBtns[i].onclick = function() {
+          var v = parseInt(this.getAttribute('data-val'), 10);
+          updateHostSetting('startingCards', v);
+        };
+      }
+
+      $('btn-toggle-stack').onclick = function() {
+        var cur = latestRoomData && latestRoomData.settings ? latestRoomData.settings.stackDraw : true;
+        updateHostSetting('stackDraw', !cur);
+      };
+
+      var pickBtns = document.querySelectorAll('.btn-pick-color');
+      for (var p = 0; p < pickBtns.length; p++) {
+        pickBtns[p].onclick = function() {
+          var col = this.getAttribute('data-color');
+          setVisible($('modal-color-picker'), false);
+          if (pendingWildCardId) {
+            var cid = pendingWildCardId;
+            pendingWildCardId = null;
+            executePlayCard(cid, col);
+          }
+        };
+      }
+
+      $('btn-cancel-color').onclick = function() {
+        pendingWildCardId = null;
+        setVisible($('modal-color-picker'), false);
+      };
+
+      $('btn-dismiss-portrait').onclick = function() {
+        ignorePortraitWarning = true;
+        checkOrientationOverlay();
+      };
+    }
+
+    /* --- 14. INITIERING --- */
+    function initApp() {
+      if (appInitialized) return;
+      appInitialized = true;
+
+      bindEvents();
+      showView('view-loading');
+      setLoadingMessage('Läser in firebase-config.js...', false);
+
+      if (typeof firebase === 'undefined') {
+        setLoadingMessage('Firebase SDK kunde inte laddas från nätet. Kontrollera internetanslutningen.', true);
+        return;
+      }
+
+      loadFirebaseConfig(function(err, config) {
+        if (err) {
+          setLoadingMessage(err, true);
+          return;
+        }
+
+        setLoadingMessage('Initierar Firebase...', false);
+        try {
+          if (!firebase.apps.length) {
+            firebase.initializeApp(config);
+          }
+          auth = firebase.auth();
+          db = firebase.firestore();
+        } catch (initErr) {
+          setLoadingMessage('Firebase-fel: ' + initErr.message, true);
+          return;
+        }
+
+        setLoadingMessage('Loggar in på spelservern...', false);
+        var authFinished = false;
+        var authTimer = setTimeout(function() {
+          if (!authFinished) {
+            setLoadingMessage('Inloggning tog för lång tid. Kontrollera att Anonymous Auth är aktiverat i Firebase.', true);
+          }
+        }, 10000);
+
+        auth.signInAnonymously().then(function(cred) {
+          authFinished = true;
+          clearTimeout(authTimer);
+          currentUser = cred.user;
+          var roomParam = getQueryParam('room');
+          var isBigScreen = window.innerWidth >= 820 && !roomParam;
+
+          if (isBigScreen) {
+            startTvHost();
+          } else {
+            openMobileJoin(roomParam || '');
+          }
+        })['catch'](function(authErr) {
+          authFinished = true;
+          clearTimeout(authTimer);
+          setLoadingMessage('Inloggningsfel: ' + (authErr && authErr.message ? authErr.message : String(authErr)), true);
+        });
+      });
+    }
+
+    /* Starta direkt utan att vänta på långsamma externa resurser */
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
