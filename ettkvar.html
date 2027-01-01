@@ -1016,6 +1016,10 @@
     }
 
     window.onerror = function(msg, url, lineNo, colNo) {
+      /* Ignorera Samsung Smart TV:s interna röststyrningsfel */
+      if (msg && String(msg).indexOf('vc_request_action') !== -1) {
+        return true;
+      }
       showTvError(msg + ' (rad ' + lineNo + ':' + colNo + ')');
       return false;
     };
@@ -1023,6 +1027,7 @@
     if (window.addEventListener) {
       window.addEventListener('unhandledrejection', function(evt) {
         var reason = evt && evt.reason ? (evt.reason.message || String(evt.reason)) : 'Okänt Promise-fel';
+        if (String(reason).indexOf('vc_request_action') !== -1) return;
         showTvError(reason);
       });
     }
@@ -1599,7 +1604,7 @@
         if (!setFinished) {
           setLoadingMessage('Firestore svarar inte. Kontrollera nätverk och Firestore-regler för /artifacts/' + APP_ID + '/...', true);
         }
-      }, 10000);
+      }, 15000);
 
       getRoomRef(code).set(newRoom).then(function() {
         setFinished = true;
@@ -3095,6 +3100,10 @@
           }
           auth = firebase.auth();
           db = firebase.firestore();
+          /* Smart TV-fix (Samsung Tizen / WebOS): tvinga Long Polling så Firestore inte hänger */
+          try {
+            db.settings({ experimentalForceLongPolling: true });
+          } catch (settingsErr) {}
         } catch (initErr) {
           setLoadingMessage('Firebase-fel: ' + initErr.message, true);
           return;
