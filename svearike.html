@@ -33,6 +33,10 @@
 
         /* Spelplanen (Canvas) fyller hela skärmen bakom UI-panelerna */
         #gameCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 0;
             display: block;
             width: 100%;
             height: 100%;
@@ -40,6 +44,28 @@
         }
         #gameCanvas:active {
             cursor: grabbing;
+        }
+
+        /* Fallback-regler för äldre Smart TV-webbläsare om Tailwind CDN inte laddar fullt ut */
+        .hidden {
+            display: none !important;
+        }
+        .tv-modal-overlay {
+            position: fixed;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 40;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(2, 6, 23, 0.85);
+        }
+        button:focus {
+            outline: 2px solid #f59e0b;
+            outline-offset: 2px;
         }
 
         /* Snygga glas-paneler med varm medeltida guldkant */
@@ -87,6 +113,9 @@
     </style>
 </head>
 <body class="text-slate-100">
+
+    <!-- FELBANNER FÖR TV-FELSÖKNING (visas bara om webbläsaren kastar ett oväntat fel) -->
+    <div id="tvFatalError" style="display:none; position:fixed; top:12px; left:12px; right:12px; z-index:9999; background:#7f1d1d; color:#fef2f2; border:2px solid #f87171; border-radius:12px; padding:12px 16px; font-size:14px; font-family:monospace;"></div>
 
     <!-- HUVUDCANVAS FÖR SPELPLANEN -->
     <canvas id="gameCanvas"></canvas>
@@ -243,7 +272,7 @@
     </footer>
 
     <!-- STARTMODAL: Välj TV-skärm, Mobil eller Lokalt spel -->
-    <div id="startModal" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div id="startModal" class="tv-modal-overlay fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
         <div class="glass-panel rounded-3xl max-w-lg w-full p-6 sm:p-7 max-h-[92vh] overflow-y-auto custom-scroll border-amber-400/40">
             <div class="text-center mb-5">
                 <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-700 text-slate-950 shadow-lg mb-3">
@@ -354,7 +383,7 @@
     </div>
 
     <!-- TV-LOBBYMODAL: Visar rumskod, QR-kod & anslutna spelare -->
-    <div id="tvLobbyModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div id="tvLobbyModal" class="hidden tv-modal-overlay fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
         <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto custom-scroll border-amber-400/50">
             <div class="flex items-center justify-between mb-5">
                 <div>
@@ -397,7 +426,7 @@
     </div>
 
     <!-- MOBIL VÄNTRUM-MODAL: Väntar på att TV:n startar -->
-    <div id="mobileWaitModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div id="mobileWaitModal" class="hidden tv-modal-overlay fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
         <div class="glass-panel rounded-3xl max-w-md w-full p-6 text-center border-amber-400/40">
             <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-800 border border-amber-400/40 text-3xl mb-3">📱</div>
             <h2 class="font-medieval text-2xl font-extrabold text-amber-300">Ansluten till rum <span id="mobileWaitCode" class="font-mono">----</span></h2>
@@ -412,7 +441,7 @@
     </div>
 
     <!-- REGLERMODAL -->
-    <div id="rulesModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div id="rulesModal" class="hidden tv-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
         <div class="glass-panel rounded-3xl max-w-lg w-full p-6 max-h-[88vh] overflow-y-auto custom-scroll">
             <div class="flex items-center justify-between mb-4">
                 <h2 class="font-medieval text-2xl font-bold text-amber-300">Snabbregler</h2>
@@ -435,7 +464,7 @@
     </div>
 
     <!-- SLUTRESULTATMODAL -->
-    <div id="gameOverModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div id="gameOverModal" class="hidden tv-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
         <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center border-amber-400/50">
             <div class="text-4xl mb-2">👑</div>
             <h2 class="font-medieval text-3xl font-extrabold text-amber-300">Spelet är slut!</h2>
@@ -480,10 +509,10 @@
             if (typeof __firebase_config !== 'undefined' && __firebase_config) {
                 return JSON.parse(__firebase_config);
             }
-            if (typeof window.firebaseConfig !== 'undefined' && window.firebaseConfig?.apiKey) {
+            if (typeof window.firebaseConfig !== 'undefined' && window.firebaseConfig && window.firebaseConfig.apiKey) {
                 return window.firebaseConfig;
             }
-            if (typeof firebaseConfig !== 'undefined' && firebaseConfig?.apiKey) {
+            if (typeof firebaseConfig !== 'undefined' && firebaseConfig && firebaseConfig.apiKey) {
                 return firebaseConfig;
             }
             try {
@@ -535,7 +564,7 @@
         // Exponera Firestore-bryggan till huvudskriptet
         window.SveaFirebase = {
             ensureReady: ensureFirebaseReady,
-            getUserId: () => currentUser?.uid || null,
+            getUserId: function () { return currentUser ? currentUser.uid : null; },
             async createRoom(roomCode, roomData) {
                 await ensureFirebaseReady();
                 if (!currentUser) throw new Error('Inte inloggad');
@@ -574,6 +603,15 @@
          HUVUDSKRIPT: SPELMOTOR, GRAFIK, REGLER, KAMERA & TV/MOBIL-FLÖDE
          ======================================================================== -->
     <script>
+        /* Fånga oväntade fel och visa på skärmen (ovärderligt på Smart TV utan DevTools) */
+        window.onerror = function (msg, url, line) {
+            var el = document.getElementById('tvFatalError');
+            if (el) {
+                el.style.display = 'block';
+                el.textContent = 'TV-fel: ' + msg + (line ? ' (rad ' + line + ')' : '');
+            }
+        };
+
         /* =====================================================================
            1. KONSTANTER, FÄRGER & 72 KLASSISKA BRICKOR
            ===================================================================== */
@@ -643,7 +681,8 @@
               name: 'Fyrvägskorsning', hint: 'Fyra separata vägar möts och avslutas här.' }
         ];
 
-        const TILE_DEF_MAP = Object.fromEntries(TILE_DEFS.map(t => [t.id, t]));
+        const TILE_DEF_MAP = {};
+        TILE_DEFS.forEach(function (t) { TILE_DEF_MAP[t.id] = t; });
 
         /* =====================================================================
            2. APPLIKATIONSTILLSTÅND (LOKALT, TV & MOBIL)
@@ -1731,7 +1770,7 @@
 
         function showGameOverModal() {
             const sorted = [...state.players].sort((a, b) => b.score - a.score);
-            const topScore = sorted[0]?.score ?? 0;
+            const topScore = sorted[0] ? sorted[0].score : 0;
             const winners = sorted.filter(p => p.score === topScore);
             document.getElementById('winnerText').textContent = winners.length > 1
                 ? `Oavgjort mellan ${winners.map(w => w.name).join(' & ')} (${topScore} p)!`
@@ -2200,12 +2239,16 @@
         function drawMonastery(c, size) {
             const r = size * 0.22;
             c.save();
-            // Gårdsplan
+            // Gårdsplan (kompatibel med äldre TV-webbläsare som saknar ctx.roundRect)
             c.fillStyle = '#d6ccb8';
             c.strokeStyle = '#786c5a';
             c.lineWidth = 2;
             c.beginPath();
-            c.roundRect(-r, -r, r * 2, r * 2, 7);
+            if (typeof c.roundRect === 'function') {
+                c.roundRect(-r, -r, r * 2, r * 2, 7);
+            } else {
+                c.rect(-r, -r, r * 2, r * 2);
+            }
             c.fill();
             c.stroke();
 
