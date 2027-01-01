@@ -737,9 +737,14 @@
             var base = window.location.href.split('?')[0].split('#')[0];
             return base + '?room=' + encodeURIComponent(code);
         }
+        function isMobileDevice() {
+            var ua = navigator.userAgent || '';
+            var isMobUA = /Mobi|Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+            return (isMobUA && !/SmartTV|SMART-TV|Tizen|Android TV/i.test(ua)) || window.innerWidth < 850;
+        }
         function isSmartTV() {
             var ua = navigator.userAgent || '';
-            return /Tizen|Web0S|WebOS|SmartTV|SMART-TV|BRAVIA|Android TV|AFTB|AFTM|AFTS|AFTN|CrKey|HbbTV|NetCast|Viera|Opera TV|AppleTV|Xbox|PlayStation|TV Safari|Large Screen|NetTV|LG Browser|HISENSE/i.test(ua);
+            return /Tizen|Web0S|WebOS|SmartTV|SMART-TV|BRAVIA|Android TV|AFTB|AFTM|AFTS|AFTN|CrKey|HbbTV|NetCast|Viera|Opera TV|AppleTV|Xbox|PlayStation|TV Safari|Large Screen|NetTV|LG Browser|HISENSE|SamsungBrowser/i.test(ua) && !/Mobile/i.test(ua);
         }
 
         /* =====================================================================
@@ -2794,25 +2799,41 @@
            ===================================================================== */
         window.addEventListener('resize', resizeCanvas);
 
-        window.onload = function () {
+        var appInitialized = false;
+        function initApp() {
+            if (appInitialized) return;
+            appInitialized = true;
+
             resizeCanvas();
             renderPlayerSetupList();
             selectDeckSize(72);
 
             var urlRoom = getQueryParam('room');
             var forceTV = getQueryParam('tv') === '1';
+            var forceMenu = getQueryParam('menu') === '1';
 
             if (urlRoom && /^[A-Za-z]{4}$/.test(urlRoom)) {
+                // Öppnad via QR-kod eller delad rumslänk -> Mobil-fliken direkt
                 switchStartTab('MOBILE');
                 document.getElementById('mobileRoomInput').value = urlRoom.toUpperCase();
-            } else if (forceTV || isSmartTV()) {
-                // Känner av Smart TV (eller ?tv=1) och skapar automatiskt ett TV-rum direkt!
+            } else if (!forceMenu && (forceTV || isSmartTV() || !isMobileDevice())) {
+                // Smart TV eller stor skärm -> Skapa TV-rum direkt och visa QR-koden!
                 switchStartTab('TV');
-                setTimeout(function () { createTVRoom(); }, 250);
+                setTimeout(function () { createTVRoom(); }, 150);
+            } else if (isMobileDevice()) {
+                // Mobil utan rumskod -> Öppna Mobil-fliken direkt
+                switchStartTab('MOBILE');
             }
 
             requestAnimationFrame(renderLoop);
-        };
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+        window.onload = initApp;
     </script>
 </body>
 </html>
