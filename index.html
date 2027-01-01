@@ -116,8 +116,66 @@
       </p>
     </section>
 
-    <!-- Spelkort (responsivt 2-kolumners rutnät) -->
-    <section aria-label="Spelmeny" class="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
+    <!-- Spelkort (responsivt rutnät: 1 kolumn mobil, 2 surfplatta, 3 desktop) -->
+    <section aria-label="Spelmeny" class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+      <!-- ETT KVAR! -->
+      <a
+        href="ettkvat.html"
+        class="game-card group relative flex flex-col justify-between p-6 rounded-3xl bg-gradient-to-br from-rose-500/15 via-white/[0.04] to-fuchsia-500/10 border border-rose-400/40 hover:border-rose-300 hover:shadow-xl hover:shadow-rose-500/15"
+      >
+        <span
+          class="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-gradient-to-r from-rose-400 to-fuchsia-400 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-sm"
+          data-sv="NYTT!"
+          data-en="NEW!"
+        >
+          NYTT!
+        </span>
+
+        <div>
+          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-500 to-fuchsia-500 flex items-center justify-center text-2xl shadow-lg shadow-rose-500/20 mb-5 group-hover:scale-105 transition">
+            🃏
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 mb-2">
+            <span
+              class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg bg-rose-400/15 text-rose-300 border border-rose-400/25"
+              data-sv="KORTSPEL • TV + MOBIL"
+              data-en="CARD GAME • TV + MOBILE"
+            >
+              KORTSPEL • TV + MOBIL
+            </span>
+          </div>
+
+          <h2 class="text-xl font-extrabold text-white group-hover:text-rose-300 transition mb-2">
+            ETT KVAR!
+          </h2>
+
+          <p
+            class="text-sm text-zinc-400 leading-relaxed mb-4"
+            data-sv="Ett fartfyllt kortspel i UNO-stil för 2–6 spelare där TV:n är ert gemensamma spelbord och mobilen är din egen korthand. Spela enstaka partier eller turneringar med kombos, specialkort och varning när någon bara har ett kort kvar."
+            data-en="A fast-paced UNO-style card game for 2–6 players where the TV is your shared table and your phone is your own hand of cards. Play single matches or tournaments with combos, special cards, and alerts when someone has only one card left."
+          >
+            Ett fartfyllt kortspel i UNO-stil för 2–6 spelare där TV:n är ert gemensamma spelbord och mobilen är din egen korthand. Spela enstaka partier eller turneringar med kombos, specialkort och varning när någon bara har ett kort kvar.
+          </p>
+
+          <!-- Tips-ruta: Öppna på TV först och vrid mobilen liggande -->
+          <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-rose-950/50 border border-rose-400/25 text-xs text-rose-200 leading-snug">
+            <span class="text-base leading-none shrink-0 mt-0.5">📺</span>
+            <span
+              data-sv="Tips: Öppna spelet på TV:n först och anslut mobilerna genom att skanna QR-koden på skärmen. Vrid mobilen liggande när spelet startar!"
+              data-en="Tip: Open the game on your TV first and connect your phones by scanning the QR code on screen. Rotate your phone to landscape when the game starts!"
+            >
+              Tips: Öppna spelet på TV:n först och anslut mobilerna genom att skanna QR-koden på skärmen. Vrid mobilen liggande när spelet startar!
+            </span>
+          </div>
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-sm font-bold text-rose-300">
+          <span data-sv="Starta på TV / Spela" data-en="Launch on TV / Play">Starta på TV / Spela</span>
+          <span class="group-hover:translate-x-1.5 transition-transform">→</span>
+        </div>
+      </a>
 
       <!-- Svea Rike -->
       <a
@@ -276,23 +334,31 @@
   <script>
     let currentLang = 'sv';
 
+    /**
+     * Uppdaterar sidans språk utifrån data-sv / data-en attribut.
+     * @param {'sv' | 'en'} lang
+     */
     function setLang(lang) {
-      currentLang = lang;
-      document.documentElement.setAttribute('lang', lang);
+      try {
+        currentLang = lang;
+        document.documentElement.setAttribute('lang', lang);
 
-      document.querySelectorAll('[data-sv]').forEach(el => {
-        const text = el.getAttribute(`data-${lang}`);
-        if (text !== null) {
-          el.textContent = text;
+        document.querySelectorAll('[data-sv]').forEach(el => {
+          const text = el.getAttribute(`data-${lang}`);
+          if (text !== null) {
+            el.textContent = text;
+          }
+        });
+
+        const btn = document.getElementById('lang-switch');
+        if (btn) {
+          btn.textContent = currentLang === 'sv' ? 'EN' : 'SV';
         }
-      });
 
-      const btn = document.getElementById('lang-switch');
-      if (btn) {
-        btn.textContent = currentLang === 'sv' ? 'EN' : 'SV';
+        document.title = currentLang === 'sv' ? 'Spelarkad | Bultens.net' : 'Game Arcade | Bultens.net';
+      } catch (error) {
+        console.error('Kunde inte växla språk:', error);
       }
-
-      document.title = currentLang === 'sv' ? 'Spelarkad | Bultens.net' : 'Game Arcade | Bultens.net';
     }
 
     function toggleLang() {
