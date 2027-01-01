@@ -81,9 +81,29 @@
       -webkit-user-select: none;
       cursor: crosshair;
     }
+
+    /* Porträttspärr för mobiler som råkar vridas till liggande läge */
+    #landscape-guard {
+      display: none;
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+      body:not(.allow-landscape) #landscape-guard {
+        display: flex;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen flex justify-center items-start sm:py-6 sm:px-4">
+
+  <!-- Porträttspärr-overlay (visas endast om en mobil vrids liggande) -->
+  <div id="landscape-guard" class="fixed inset-0 z-[100] bg-stone-950/95 backdrop-blur-md text-white flex-col items-center justify-center text-center p-6 gap-3">
+    <div class="text-5xl">📱</div>
+    <h2 class="text-xl font-black tracking-tight">Vänd mobilen stående</h2>
+    <p class="text-sm text-stone-300 max-w-xs">Snabbskiss är gjort för stående porträttläge så att inte skärmen hoppar när ni ritar.</p>
+    <button type="button" onclick="dismissLandscapeGuard()" class="mt-2 px-4 py-2 rounded-xl bg-white/10 border border-white/20 text-xs font-bold text-stone-200 hover:bg-white/20 active:scale-95 transition">
+      Fortsätt liggande ändå
+    </button>
+  </div>
 
   <!-- Huvudcontainer (Mobil-först, max 480px på desktop) -->
   <div id="app-shell" class="w-full max-w-[480px] min-h-screen sm:min-h-[820px] sm:rounded-3xl bg-[#FAF8F5] sm:shadow-2xl sm:border sm:border-stone-200/80 flex flex-col relative overflow-hidden">
@@ -165,13 +185,12 @@
 
   <script>
     /* =========================================================================
-       1. KATEGORIER & SVENSK ORDLISTA (10 KATEGORIER, 280 UNIKA ORD)
+       1. KATEGORIER & SEPARERAD ORDLISTA ({ word, category, points })
        ========================================================================= */
     const CATEGORIES = {
       djur: {
         id: 'djur',
         name: 'Djur & Natur',
-        short: 'Djur',
         icon: '🌿',
         bg: 'bg-emerald-500',
         bgSoft: 'bg-emerald-50',
@@ -183,7 +202,6 @@
       saker: {
         id: 'saker',
         name: 'Saker & Prylar',
-        short: 'Saker',
         icon: '🎒',
         bg: 'bg-blue-500',
         bgSoft: 'bg-blue-50',
@@ -195,7 +213,6 @@
       gora: {
         id: 'gora',
         name: 'Göra & Handlingar',
-        short: 'Göra',
         icon: '🏃',
         bg: 'bg-orange-500',
         bgSoft: 'bg-orange-50',
@@ -207,7 +224,6 @@
       platser: {
         id: 'platser',
         name: 'Platser & Miljöer',
-        short: 'Platser',
         icon: '🗺️',
         bg: 'bg-purple-500',
         bgSoft: 'bg-purple-50',
@@ -219,7 +235,6 @@
       personer: {
         id: 'personer',
         name: 'Personer & Yrken',
-        short: 'Yrken',
         icon: '🧑‍🚀',
         bg: 'bg-amber-400',
         bgSoft: 'bg-amber-50',
@@ -228,10 +243,42 @@
         badge: 'bg-amber-100 text-amber-900 border-amber-200',
         hex: '#F59E0B'
       },
+      historiska: {
+        id: 'historiska',
+        name: 'Historiska personer',
+        icon: '🏛️',
+        bg: 'bg-slate-600',
+        bgSoft: 'bg-slate-100',
+        border: 'border-slate-300',
+        text: 'text-slate-800',
+        badge: 'bg-slate-200 text-slate-800 border-slate-300',
+        hex: '#475569'
+      },
+      karaktarer: {
+        id: 'karaktarer',
+        name: 'Karaktärer & Sagor',
+        icon: '🧙',
+        bg: 'bg-fuchsia-500',
+        bgSoft: 'bg-fuchsia-50',
+        border: 'border-fuchsia-200',
+        text: 'text-fuchsia-800',
+        badge: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-200',
+        hex: '#D946EF'
+      },
+      sverige: {
+        id: 'sverige',
+        name: 'Typiskt svenskt',
+        icon: '🇸🇪',
+        bg: 'bg-sky-500',
+        bgSoft: 'bg-sky-50',
+        border: 'border-sky-200',
+        text: 'text-sky-800',
+        badge: 'bg-sky-100 text-sky-900 border-sky-200',
+        hex: '#0EA5E9'
+      },
       mat: {
         id: 'mat',
         name: 'Mat & Dryck',
-        short: 'Mat',
         icon: '🍕',
         bg: 'bg-red-500',
         bgSoft: 'bg-red-50',
@@ -243,7 +290,6 @@
       sport: {
         id: 'sport',
         name: 'Sport & Fritid',
-        short: 'Sport',
         icon: '⚽',
         bg: 'bg-teal-500',
         bgSoft: 'bg-teal-50',
@@ -255,7 +301,6 @@
       kultur: {
         id: 'kultur',
         name: 'Film, Musik & Kultur',
-        short: 'Kultur',
         icon: '🎬',
         bg: 'bg-pink-500',
         bgSoft: 'bg-pink-50',
@@ -267,7 +312,6 @@
       teknik: {
         id: 'teknik',
         name: 'Teknik & Fordon',
-        short: 'Teknik',
         icon: '🚀',
         bg: 'bg-indigo-500',
         bgSoft: 'bg-indigo-50',
@@ -279,7 +323,6 @@
       vardag: {
         id: 'vardag',
         name: 'Kläder, Kropp & Vardag',
-        short: 'Vardag',
         icon: '🧥',
         bg: 'bg-cyan-600',
         bgSoft: 'bg-cyan-50',
@@ -291,7 +334,6 @@
       valfri: {
         id: 'valfri',
         name: 'Valfri kategori',
-        short: 'Valfri',
         icon: '✨',
         bg: 'bg-valfri',
         bgSoft: 'bg-valfri-soft',
@@ -304,111 +346,166 @@
 
     const ALL_CATEGORY_IDS = [
       'djur', 'saker', 'gora', 'platser', 'personer',
+      'historiska', 'karaktarer', 'sverige',
       'mat', 'sport', 'kultur', 'teknik', 'vardag'
     ];
 
-    const WORD_BANK = {
-      djur: {
-        easy: [
-          'Katt', 'Hund', 'Älg', 'Pingvin', 'Solros', 'Blixt', 'Regnbåge',
-          'Fjäril', 'Giraff', 'Elefant', 'Haj', 'Uggla', 'Kaktus', 'Vulkan'
-        ],
-        hard: [
-          'Kameleont', 'Köttätande växt', 'Norrsken', 'Tidvatten', 'Flyttfågel', 'Bäverdamm', 'Solförmörkelse',
-          'Myrstack', 'Korallrev', 'Sjöborre', 'Sengångare', 'Bönsyrsa', 'Skogsbrand', 'Snöskred'
-        ]
-      },
-      saker: {
-        easy: [
-          'Paraply', 'Tandborste', 'Ryggsäck', 'Glasögon', 'Nyckel', 'Sax', 'Stege',
-          'Hammare', 'Kudde', 'Lampa', 'Klocka', 'Tält', 'Stol', 'Kaffekopp'
-        ],
-        hard: [
-          'Källsortering', 'Brandvarnare', 'Vattenpass', 'Timglas', 'Korkskruv', 'Kompass', 'Kikare',
-          'Hängmatta', 'Skottkärra', 'Termometer', 'Kassaskåp', 'Skohorn', 'Skarvsladd', 'Vitlökspress'
-        ]
-      },
-      gora: {
-        easy: [
-          'Simma', 'Sova', 'Fiska', 'Baka', 'Dansa', 'Sjunga', 'Läsa',
-          'Hoppa rep', 'Gråta', 'Skratta', 'Måla', 'Klättra', 'Vinka', 'Städa'
-        ],
-        hard: [
-          'Prokrastinera', 'Fickparkera', 'Pruta', 'Jonglera', 'Skvallra', 'Meditera', 'Gå i sömnen',
-          'Tjuvkika', 'Vissla', 'Försova sig', 'Hicka', 'Skotta snö', 'Knyta slips', 'Gå på lina'
-        ]
-      },
-      platser: {
-        easy: [
-          'Strand', 'Skola', 'Sjukhus', 'Bio', 'Kök', 'Lekplats', 'Skog',
-          'Öken', 'Slott', 'Bro', 'Kyrka', 'Bondgård', 'Bibliotek', 'Fyrtorn'
-        ],
-        hard: [
-          'Rondell', 'Återvinningscentral', 'Bastu', 'Tullkontroll', 'Rymdstation', 'Biltvätt', 'Väntrum',
-          'Vindsvåning', 'Bensinstation', 'Nöjesfält', 'Akvarium', 'Växthus', 'Domstol', 'Parkeringshus'
-        ]
-      },
-      personer: {
-        easy: [
-          'Brandman', 'Kock', 'Clown', 'Pirat', 'Polis', 'Läkare', 'Astronaut',
-          'Kung', 'Prinsessa', 'Trollkarl', 'Häxa', 'Tomten', 'Ninja', 'Cowboy'
-        ],
-        hard: [
-          'Arkitekt', 'Domare', 'Spion', 'Veterinär', 'Influenser', 'Detektiv', 'Dirigent',
-          'Arkeolog', 'Bibliotekarie', 'Elektriker', 'Journalist', 'Psykolog', 'Rörmokare', 'Skulptör'
-        ]
-      },
-      mat: {
-        easy: [
-          'Pizza', 'Glass', 'Kanelbulle', 'Banan', 'Pannkaka', 'Ost', 'Äpple',
-          'Korv med bröd', 'Tårta', 'Popcorn', 'Kaffe', 'Morot', 'Vattenmelon', 'Hamburgare'
-        ],
-        hard: [
-          'Sushi', 'Surströmming', 'Smörgåstårta', 'Kronärtskocka', 'Fondue', 'Espressomaskin', 'Avokadomacka',
-          'Räkmacka', 'Chilipeppar', 'Saffran', 'Kräftskiva', 'Julbord', 'Kombucha', 'Pesto'
-        ]
-      },
-      sport: {
-        easy: [
-          'Fotboll', 'Simning', 'Skidor', 'Tennis', 'Bowling', 'Cykling', 'Golf',
-          'Skridskor', 'Boxning', 'Basket', 'Ridning', 'Kajak', 'Pilbåge', 'Fiske'
-        ],
-        hard: [
-          'Curling', 'Stavhopp', 'Fäktning', 'Orientering', 'Triathlon', 'Vattenpolo', 'Konståkning',
-          'Bågskytte', 'Skidskytte', 'Kitesurfing', 'Klättervägg', 'Diskuskastning', 'Roddtävling', 'Parkour'
-        ]
-      },
-      kultur: {
-        easy: [
-          'Gitarr', 'Piano', 'Trummor', 'Mikrofon', 'Bok', 'Teater', 'Cirkus',
-          'Opera', 'Staty', 'Tavla', 'Krona', 'Trollspö', 'Spöke', 'Drake'
-        ],
-        hard: [
-          'Symfoniorkester', 'Oscarsgala', 'Röda mattan', 'Regissör', 'Pantomim', 'Koreografi', 'Graffiti',
-          'Serietidning', 'Ljudbok', 'Standup-komik', 'Marionettdocka', 'Karikatyr', 'Musikal', 'Skuggteater'
-        ]
-      },
-      teknik: {
-        easy: [
-          'Bil', 'Flygplan', 'Tåg', 'Cykel', 'Båt', 'Raket', 'Robot',
-          'Dator', 'Mobiltelefon', 'Helikopter', 'Buss', 'Traktor', 'Ubåt', 'Hörlurar'
-        ],
-        hard: [
-          'Drönare', 'Elsparkcykel', 'Satellit', '3D-skrivare', 'VR-glasögon', 'Solpanel', 'Vindkraftverk',
-          'Luftballong', 'Gaffeltruck', 'Snöskoter', 'Rulltrappa', 'Mikrovågsugn', 'Laddstolpe', 'Spårvagn'
-        ]
-      },
-      vardag: {
-        easy: [
-          'Mössa', 'Strumpa', 'Skor', 'Jacka', 'Halsduk', 'Handskar', 'Kjol',
-          'Öga', 'Hand', 'Tand', 'Näsa', 'Skägg', 'Hjärta', 'Säng'
-        ],
-        hard: [
-          'Regnkappa', 'Gummistövel', 'Fluga', 'Hängslen', 'Baddräkt', 'Sovmask', 'Ögonbryn',
-          'Armbåge', 'Knäskål', 'Fingeravtryck', 'Blixtlås', 'Tvättkorg', 'Strykjärn', 'Klädnypa'
-        ]
-      }
-    };
+    // Separerad, lättredigerad ordlista: [Ord/Namn, Kategori-ID, Poäng (3 = Lätt, 5 = Svårt)]
+    // Kan enkelt flyttas till en extern JSON/JS-fil om du vill i framtiden.
+    const RAW_WORDS = [
+      // --- DJUR & NATUR (djur) ---
+      ['Katt', 'djur', 3], ['Hund', 'djur', 3], ['Älg', 'djur', 3], ['Pingvin', 'djur', 3],
+      ['Solros', 'djur', 3], ['Blixt', 'djur', 3], ['Regnbåge', 'djur', 3], ['Fjäril', 'djur', 3],
+      ['Giraff', 'djur', 3], ['Elefant', 'djur', 3], ['Haj', 'djur', 3], ['Uggla', 'djur', 3],
+      ['Kaktus', 'djur', 3], ['Vulkan', 'djur', 3], ['Igelkott', 'djur', 3], ['Bläckfisk', 'djur', 3],
+      ['Krokodil', 'djur', 3], ['Snigel', 'djur', 3], ['Ekollon', 'djur', 3], ['Isbjörn', 'djur', 3],
+      ['Kameleont', 'djur', 5], ['Köttätande växt', 'djur', 5], ['Norrsken', 'djur', 5], ['Tidvatten', 'djur', 5],
+      ['Flyttfågel', 'djur', 5], ['Bäverdamm', 'djur', 5], ['Solförmörkelse', 'djur', 5], ['Myrstack', 'djur', 5],
+      ['Korallrev', 'djur', 5], ['Sjöborre', 'djur', 5], ['Sengångare', 'djur', 5], ['Bönsyrsa', 'djur', 5],
+      ['Skogsbrand', 'djur', 5], ['Snöskred', 'djur', 5], ['Näbbdjur', 'djur', 5], ['Vattenfall', 'djur', 5],
+      ['Kungsörn', 'djur', 5], ['Tornado', 'djur', 5], ['Geyser', 'djur', 5], ['Kvastfening', 'djur', 5],
+
+      // --- SAKER & PRYLAR (saker) ---
+      ['Paraply', 'saker', 3], ['Tandborste', 'saker', 3], ['Ryggsäck', 'saker', 3], ['Glasögon', 'saker', 3],
+      ['Nyckel', 'saker', 3], ['Sax', 'saker', 3], ['Stege', 'saker', 3], ['Hammare', 'saker', 3],
+      ['Kudde', 'saker', 3], ['Lampa', 'saker', 3], ['Klocka', 'saker', 3], ['Tält', 'saker', 3],
+      ['Stol', 'saker', 3], ['Kaffekopp', 'saker', 3], ['Ficklampa', 'saker', 3], ['Spegel', 'saker', 3],
+      ['Resväska', 'saker', 3], ['Ljusstake', 'saker', 3], ['Hink', 'saker', 3], ['Kratta', 'saker', 3],
+      ['Källsortering', 'saker', 5], ['Brandvarnare', 'saker', 5], ['Vattenpass', 'saker', 5], ['Timglas', 'saker', 5],
+      ['Korkskruv', 'saker', 5], ['Kompass', 'saker', 5], ['Kikare', 'saker', 5], ['Hängmatta', 'saker', 5],
+      ['Skottkärra', 'saker', 5], ['Termometer', 'saker', 5], ['Kassaskåp', 'saker', 5], ['Skohorn', 'saker', 5],
+      ['Skarvsladd', 'saker', 5], ['Vitlökspress', 'saker', 5], ['Musfälla', 'saker', 5], ['Förstoringsglas', 'saker', 5],
+      ['Brevvåg', 'saker', 5], ['Gummisnodd', 'saker', 5], ['Häftapparat', 'saker', 5], ['Skiftnyckel', 'saker', 5],
+
+      // --- GÖRA & HANDLINGAR (gora) ---
+      ['Simma', 'gora', 3], ['Sova', 'gora', 3], ['Fiska', 'gora', 3], ['Baka', 'gora', 3],
+      ['Dansa', 'gora', 3], ['Sjunga', 'gora', 3], ['Läsa', 'gora', 3], ['Hoppa rep', 'gora', 3],
+      ['Gråta', 'gora', 3], ['Skratta', 'gora', 3], ['Måla', 'gora', 3], ['Klättra', 'gora', 3],
+      ['Vinka', 'gora', 3], ['Städa', 'gora', 3], ['Gäspa', 'gora', 3], ['Nysa', 'gora', 3],
+      ['Dammsuga', 'gora', 3], ['Diska', 'gora', 3], ['Kramas', 'gora', 3], ['Dyka', 'gora', 3],
+      ['Prokrastinera', 'gora', 5], ['Fickparkera', 'gora', 5], ['Pruta', 'gora', 5], ['Jonglera', 'gora', 5],
+      ['Skvallra', 'gora', 5], ['Meditera', 'gora', 5], ['Gå i sömnen', 'gora', 5], ['Tjuvkika', 'gora', 5],
+      ['Vissla', 'gora', 5], ['Försova sig', 'gora', 5], ['Hicka', 'gora', 5], ['Skotta snö', 'gora', 5],
+      ['Knyta slips', 'gora', 5], ['Gå på lina', 'gora', 5], ['Tälta i regn', 'gora', 5], ['Byta däck', 'gora', 5],
+      ['Stämma gitarr', 'gora', 5], ['Tjuvlyssna', 'gora', 5], ['Kasta macka', 'gora', 5], ['Smugglare', 'gora', 5],
+
+      // --- PLATSER & MILJÖER (platser) ---
+      ['Strand', 'platser', 3], ['Skola', 'platser', 3], ['Sjukhus', 'platser', 3], ['Bio', 'platser', 3],
+      ['Kök', 'platser', 3], ['Lekplats', 'platser', 3], ['Skog', 'platser', 3], ['Öken', 'platser', 3],
+      ['Slott', 'platser', 3], ['Bro', 'platser', 3], ['Kyrka', 'platser', 3], ['Bondgård', 'platser', 3],
+      ['Bibliotek', 'platser', 3], ['Fyrtorn', 'platser', 3], ['Fängelse', 'platser', 3], ['Flygplats', 'platser', 3],
+      ['Camping', 'platser', 3], ['Bageri', 'platser', 3], ['Kiosk', 'platser', 3], ['Gym', 'platser', 3],
+      ['Rondell', 'platser', 5], ['Återvinningscentral', 'platser', 5], ['Bastu', 'platser', 5], ['Tullkontroll', 'platser', 5],
+      ['Rymdstation', 'platser', 5], ['Biltvätt', 'platser', 5], ['Väntrum', 'platser', 5], ['Vindsvåning', 'platser', 5],
+      ['Bensinstation', 'platser', 5], ['Nöjesfält', 'platser', 5], ['Akvarium', 'platser', 5], ['Växthus', 'platser', 5],
+      ['Domstol', 'platser', 5], ['Parkeringshus', 'platser', 5], ['Tunnelbana', 'platser', 5], ['Hamn', 'platser', 5],
+      ['Kyrkogård', 'platser', 5], ['Loppmarknad', 'platser', 5], ['Skidbacke', 'platser', 5], ['Observatorium', 'platser', 5],
+
+      // --- PERSONER & YRKEN (personer) ---
+      ['Brandman', 'personer', 3], ['Kock', 'personer', 3], ['Clown', 'personer', 3], ['Pirat', 'personer', 3],
+      ['Polis', 'personer', 3], ['Läkare', 'personer', 3], ['Astronaut', 'personer', 3], ['Kung', 'personer', 3],
+      ['Prinsessa', 'personer', 3], ['Trollkarl', 'personer', 3], ['Häxa', 'personer', 3], ['Tomten', 'personer', 3],
+      ['Ninja', 'personer', 3], ['Cowboy', 'personer', 3], ['Pilot', 'personer', 3], ['Frisör', 'personer', 3],
+      ['Tandläkare', 'personer', 3], ['Brevbärare', 'personer', 3], ['Bonde', 'personer', 3], ['Målare', 'personer', 3],
+      ['Arkitekt', 'personer', 5], ['Domare', 'personer', 5], ['Spion', 'personer', 5], ['Veterinär', 'personer', 5],
+      ['Influenser', 'personer', 5], ['Detektiv', 'personer', 5], ['Dirigent', 'personer', 5], ['Arkeolog', 'personer', 5],
+      ['Bibliotekarie', 'personer', 5], ['Elektriker', 'personer', 5], ['Journalist', 'personer', 5], ['Psykolog', 'personer', 5],
+      ['Rörmokare', 'personer', 5], ['Skulptör', 'personer', 5], ['Sotare', 'personer', 5], ['Livräddare', 'personer', 5],
+      ['Paparazzi', 'personer', 5], ['Författare', 'personer', 5], ['Urmakare', 'personer', 5], ['Smed', 'personer', 5],
+
+      // --- HISTORISKA PERSONER (historiska) ---
+      ['Charlie Chaplin', 'historiska', 3], ['Astrid Lindgren', 'historiska', 3], ['Albert Einstein', 'historiska', 3], ['Kleopatra', 'historiska', 3],
+      ['Napoleon', 'historiska', 3], ['Alfred Nobel', 'historiska', 3], ['Elvis Presley', 'historiska', 3], ['Abraham Lincoln', 'historiska', 3],
+      ['Julius Caesar', 'historiska', 3], ['Gustav Vasa', 'historiska', 3], ['Leonardo da Vinci', 'historiska', 3], ['Neil Armstrong', 'historiska', 3],
+      ['William Shakespeare', 'historiska', 3], ['Mahatma Gandhi', 'historiska', 3], ['Marilyn Monroe', 'historiska', 3], ['Michael Jackson', 'historiska', 3],
+      ['Josef Stalin', 'historiska', 5], ['Marie Curie', 'historiska', 5], ['Martin Luther King', 'historiska', 5], ['Carl von Linné', 'historiska', 5],
+      ['Selma Lagerlöf', 'historiska', 5], ['Charles Darwin', 'historiska', 5], ['Nikola Tesla', 'historiska', 5], ['Frida Kahlo', 'historiska', 5],
+      ['Wolfgang Amadeus Mozart', 'historiska', 5], ['Ludwig van Beethoven', 'historiska', 5], ['Jeanne d’Arc', 'historiska', 5], ['Karl XII', 'historiska', 5],
+      ['Winston Churchill', 'historiska', 5], ['Nelson Mandela', 'historiska', 5], ['Drottning Kristina', 'historiska', 5], ['Christopher Columbus', 'historiska', 5],
+      ['Galileo Galilei', 'historiska', 5], ['Vincent van Gogh', 'historiska', 5], ['Pablo Picasso', 'historiska', 5], ['Isaac Newton', 'historiska', 5],
+
+      // --- KARAKTÄRER & SAGOR (karaktarer) ---
+      ['Pippi Långstrump', 'karaktarer', 3], ['Batman', 'karaktarer', 3], ['Harry Potter', 'karaktarer', 3], ['Spindelmannen', 'karaktarer', 3],
+      ['Bamse', 'karaktarer', 3], ['Kalle Anka', 'karaktarer', 3], ['Musse Pigg', 'karaktarer', 3], ['Darth Vader', 'karaktarer', 3],
+      ['Snövit', 'karaktarer', 3], ['Rödluvan', 'karaktarer', 3], ['Dracula', 'karaktarer', 3], ['Shrek', 'karaktarer', 3],
+      ['Nalle Puh', 'karaktarer', 3], ['Pinocchio', 'karaktarer', 3], ['Super Mario', 'karaktarer', 3], ['Pikachu', 'karaktarer', 3],
+      ['Emil i Lönneberga', 'karaktarer', 5], ['Karlsson på taket', 'karaktarer', 5], ['Sherlock Holmes', 'karaktarer', 5], ['Frankensteins monster', 'karaktarer', 5],
+      ['Askungen', 'karaktarer', 5], ['Robin Hood', 'karaktarer', 5], ['Peter Pan', 'karaktarer', 5], ['Gollum', 'karaktarer', 5],
+      ['Gandalf', 'karaktarer', 5], ['Mumin', 'karaktarer', 5], ['Alfons Åberg', 'karaktarer', 5], ['Pettson och Findus', 'karaktarer', 5],
+      ['Tintin', 'karaktarer', 5], ['Asterix', 'karaktarer', 5], ['James Bond', 'karaktarer', 5], ['Törnrosa', 'karaktarer', 5],
+
+      // --- TYPISKT SVENSKT (sverige) ---
+      ['Midsommarstång', 'sverige', 3], ['Dalahäst', 'sverige', 3], ['Semla', 'sverige', 3], ['Lucia', 'sverige', 3],
+      ['Köttbullar', 'sverige', 3], ['IKEA', 'sverige', 3], ['Fika', 'sverige', 3], ['Kräftskiva', 'sverige', 3],
+      ['Osthyvel', 'sverige', 3], ['Kalles Kaviar', 'sverige', 3], ['Vasaloppet', 'sverige', 3], ['Snölykta', 'sverige', 3],
+      ['Knäckebröd', 'sverige', 3], ['Röda stugan', 'sverige', 3], ['Julgran', 'sverige', 3], ['Sverigeflagga', 'sverige', 3],
+      ['Vasaskeppet', 'sverige', 5], ['Allemansrätten', 'sverige', 5], ['Turning Torso', 'sverige', 5], ['Avicii Arena', 'sverige', 5],
+      ['Melodifestivalen', 'sverige', 5], ['Nobelfesten', 'sverige', 5], ['Fredagsmys', 'sverige', 5], ['Lagom', 'sverige', 5],
+      ['Gävlebocken', 'sverige', 5], ['Öresundsbron', 'sverige', 5], ['Kanelbullens dag', 'sverige', 5], ['Jantelagen', 'sverige', 5],
+      ['Valborgsmässoafton', 'sverige', 5], ['Vinterbad', 'sverige', 5], ['Kubo / Kubb', 'sverige', 5], ['Smörgåsbord', 'sverige', 5],
+
+      // --- MAT & DRYCK (mat) ---
+      ['Pizza', 'mat', 3], ['Glass', 'mat', 3], ['Kanelbulle', 'mat', 3], ['Banan', 'mat', 3],
+      ['Pannkaka', 'mat', 3], ['Ost', 'mat', 3], ['Äpple', 'mat', 3], ['Korv med bröd', 'mat', 3],
+      ['Tårta', 'mat', 3], ['Popcorn', 'mat', 3], ['Kaffe', 'mat', 3], ['Morot', 'mat', 3],
+      ['Vattenmelon', 'mat', 3], ['Hamburgare', 'mat', 3], ['Spaghetti', 'mat', 3], ['Jordgubbe', 'mat', 3],
+      ['Ägg', 'mat', 3], ['Taco', 'mat', 3], ['Croissant', 'mat', 3], ['Donut', 'mat', 3],
+      ['Sushi', 'mat', 5], ['Surströmming', 'mat', 5], ['Smörgåstårta', 'mat', 5], ['Kronärtskocka', 'mat', 5],
+      ['Fondue', 'mat', 5], ['Espressomaskin', 'mat', 5], ['Avokadomacka', 'mat', 5], ['Räkmacka', 'mat', 5],
+      ['Chilipeppar', 'mat', 5], ['Saffran', 'mat', 5], ['Julbord', 'mat', 5], ['Kombucha', 'mat', 5],
+      ['Pesto', 'mat', 5], ['Tiramisu', 'mat', 5], ['Lasagne', 'mat', 5], ['Blåmögelost', 'mat', 5],
+      ['Våffeljärn', 'mat', 5], ['Sockervadd', 'mat', 5], ['Chokladfontän', 'mat', 5], ['Raggmunk', 'mat', 5],
+
+      // --- SPORT & FRITID (sport) ---
+      ['Fotboll', 'sport', 3], ['Simning', 'sport', 3], ['Skidor', 'sport', 3], ['Tennis', 'sport', 3],
+      ['Bowling', 'sport', 3], ['Cykling', 'sport', 3], ['Golf', 'sport', 3], ['Skridskor', 'sport', 3],
+      ['Boxning', 'sport', 3], ['Basket', 'sport', 3], ['Ridning', 'sport', 3], ['Kajak', 'sport', 3],
+      ['Pilbåge', 'sport', 3], ['Ishockey', 'sport', 3], ['Pingis', 'sport', 3], ['Volleyboll', 'sport', 3],
+      ['Skateboard', 'sport', 3], ['Frisbee', 'sport', 3], ['Schack', 'sport', 3], ['Dart', 'sport', 3],
+      ['Curling', 'sport', 5], ['Stavhopp', 'sport', 5], ['Fäktning', 'sport', 5], ['Orientering', 'sport', 5],
+      ['Triathlon', 'sport', 5], ['Vattenpolo', 'sport', 5], ['Konståkning', 'sport', 5], ['Bågskytte', 'sport', 5],
+      ['Skidskytte', 'sport', 5], ['Kitesurfing', 'sport', 5], ['Klättervägg', 'sport', 5], ['Diskuskastning', 'sport', 5],
+      ['Roddtävling', 'sport', 5], ['Parkour', 'sport', 5], ['Padel', 'sport', 5], ['Slalom', 'sport', 5],
+      ['Sumobrottning', 'sport', 5], ['Bungyjump', 'sport', 5], ['Fallskärmshopp', 'sport', 5], ['Tyngdlyftning', 'sport', 5],
+
+      // --- FILM, MUSIK & KULTUR (kultur) ---
+      ['Gitarr', 'kultur', 3], ['Piano', 'kultur', 3], ['Trummor', 'kultur', 3], ['Mikrofon', 'kultur', 3],
+      ['Bok', 'kultur', 3], ['Teater', 'kultur', 3], ['Cirkus', 'kultur', 3], ['Opera', 'kultur', 3],
+      ['Staty', 'kultur', 3], ['Tavla', 'kultur', 3], ['Krona', 'kultur', 3], ['Trollspö', 'kultur', 3],
+      ['Spöke', 'kultur', 3], ['Drake', 'kultur', 3], ['Trumpet', 'kultur', 3], ['Fiol', 'kultur', 3],
+      ['Vinylskiva', 'kultur', 3], ['Filmkamera', 'kultur', 3], ['Balett', 'kultur', 3], ['Dragspel', 'kultur', 3],
+      ['Symfoniorkester', 'kultur', 5], ['Oscarsgala', 'kultur', 5], ['Röda mattan', 'kultur', 5], ['Regissör', 'kultur', 5],
+      ['Pantomim', 'kultur', 5], ['Koreografi', 'kultur', 5], ['Graffiti', 'kultur', 5], ['Serietidning', 'kultur', 5],
+      ['Ljudbok', 'kultur', 5], ['Standup-komik', 'kultur', 5], ['Marionettdocka', 'kultur', 5], ['Karikatyr', 'kultur', 5],
+      ['Musikal', 'kultur', 5], ['Skuggteater', 'kultur', 5], ['Karaoke', 'kultur', 5], ['Musikfestival', 'kultur', 5],
+      ['Konstgalleri', 'kultur', 5], ['Stumfilm', 'kultur', 5], ['Harpa', 'kultur', 5], ['Säckpipa', 'kultur', 5],
+
+      // --- TEKNIK & FORDON (teknik) ---
+      ['Bil', 'teknik', 3], ['Flygplan', 'teknik', 3], ['Tåg', 'teknik', 3], ['Cykel', 'teknik', 3],
+      ['Båt', 'teknik', 3], ['Raket', 'teknik', 3], ['Robot', 'teknik', 3], ['Dator', 'teknik', 3],
+      ['Mobiltelefon', 'teknik', 3], ['Helikopter', 'teknik', 3], ['Buss', 'teknik', 3], ['Traktor', 'teknik', 3],
+      ['Ubåt', 'teknik', 3], ['Hörlurar', 'teknik', 3], ['Motorcykel', 'teknik', 3], ['Brandbil', 'teknik', 3],
+      ['Ambulans', 'teknik', 3], ['Segelbåt', 'teknik', 3], ['TV', 'teknik', 3], ['Kamera', 'teknik', 3],
+      ['Drönare', 'teknik', 5], ['Elsparkcykel', 'teknik', 5], ['Satellit', 'teknik', 5], ['3D-skrivare', 'teknik', 5],
+      ['VR-glasögon', 'teknik', 5], ['Solpanel', 'teknik', 5], ['Vindkraftverk', 'teknik', 5], ['Luftballong', 'teknik', 5],
+      ['Gaffeltruck', 'teknik', 5], ['Snöskoter', 'teknik', 5], ['Rulltrappa', 'teknik', 5], ['Mikrovågsugn', 'teknik', 5],
+      ['Laddstolpe', 'teknik', 5], ['Spårvagn', 'teknik', 5], ['Grävmaskin', 'teknik', 5], ['Linbana', 'teknik', 5],
+      ['Smartklocka', 'teknik', 5], ['Router', 'teknik', 5], ['Kryssningsfartyg', 'teknik', 5], ['Zeppelinare', 'teknik', 5],
+
+      // --- KLÄDER, KROPP & VARDAG (vardag) ---
+      ['Mössa', 'vardag', 3], ['Strumpa', 'vardag', 3], ['Skor', 'vardag', 3], ['Jacka', 'vardag', 3],
+      ['Halsduk', 'vardag', 3], ['Handskar', 'vardag', 3], ['Kjol', 'vardag', 3], ['Öga', 'vardag', 3],
+      ['Hand', 'vardag', 3], ['Tand', 'vardag', 3], ['Näsa', 'vardag', 3], ['Skägg', 'vardag', 3],
+      ['Hjärta', 'vardag', 3], ['Säng', 'vardag', 3], ['Keps', 'vardag', 3], ['Byxor', 'vardag', 3],
+      ['T-shirt', 'vardag', 3], ['Slips', 'vardag', 3], ['Fot', 'vardag', 3], ['Öra', 'vardag', 3],
+      ['Regnkappa', 'vardag', 5], ['Gummistövel', 'vardag', 5], ['Fluga', 'vardag', 5], ['Hängslen', 'vardag', 5],
+      ['Baddräkt', 'vardag', 5], ['Sovmask', 'vardag', 5], ['Ögonbryn', 'vardag', 5], ['Armbåge', 'vardag', 5],
+      ['Knäskål', 'vardag', 5], ['Fingeravtryck', 'vardag', 5], ['Blixtlås', 'vardag', 5], ['Tvättkorg', 'vardag', 5],
+      ['Strykjärn', 'vardag', 5], ['Klädnypa', 'vardag', 5], ['Morgonrock', 'vardag', 5], ['Stödstrumpa', 'vardag', 5],
+      ['Skelett', 'vardag', 5], ['Hjärna', 'vardag', 5], ['Kardborreband', 'vardag', 5], ['Skosnöre', 'vardag', 5]
+    ];
+
+    const WORDS = RAW_WORDS.map(([word, category, points]) => ({ word, category, points }));
 
     const PLAYER_COLORS = [
       '#EF4444', '#3B82F6', '#10B981', '#F59E0B', '#8B5CF6',
@@ -500,9 +597,6 @@
     const STORAGE_KEY = 'rita_gissa_state_v1';
 
     function createDefaultState() {
-      const usedWords = {};
-      ALL_CATEGORY_IDS.forEach(id => { usedWords[id] = { easy: [], hard: [] }; });
-
       return {
         screen: 'setup', // setup | turn | choose_category | choose_word | ready | prep | drawing | clue | who_guessed | winner
         settings: {
@@ -511,8 +605,10 @@
           prepTime: 0,
           sound: true,
           drawMode: 'paper', // 'paper' (papper & penna) | 'screen' (rita på skärmen)
-          selectedCategories: ['djur', 'saker', 'gora', 'platser', 'personer'],
-          includeValfri: true
+          selectedCategories: ['djur', 'saker', 'gora', 'platser', 'historiska'],
+          includeValfri: true,
+          startPlayerMode: 'random', // 'random' | 'fixed'
+          startPlayerIndex: 0
         },
         setupPlayers: [
           { name: 'Anna', color: PLAYER_COLORS[0] },
@@ -522,7 +618,7 @@
         players: [], // { id, name, score, color }
         currentPlayerIndex: 0,
         turnView: 'board', // board | list
-        usedWords,
+        usedWords: [], // Lista på använda ord-strängar
         activeRound: null,
         history: [], // Stack för "Ångra senaste rundan"
         winnerId: null
@@ -565,14 +661,20 @@
         state = {
           ...def,
           ...parsed,
-          settings: { ...def.settings, ...(parsed.settings || {}) },
-          usedWords: { ...def.usedWords, ...(parsed.usedWords || {}) }
+          settings: { ...def.settings, ...(parsed.settings || {}) }
         };
 
-        // Säkerställ att alla kategorier finns i usedWords
-        ALL_CATEGORY_IDS.forEach(id => {
-          if (!state.usedWords[id]) state.usedWords[id] = { easy: [], hard: [] };
-        });
+        // Migrera gammal objektbaserad usedWords till enkel lista
+        if (!Array.isArray(state.usedWords)) {
+          const migrated = [];
+          if (parsed.usedWords && typeof parsed.usedWords === 'object') {
+            Object.values(parsed.usedWords).forEach(entry => {
+              if (entry && Array.isArray(entry.easy)) migrated.push(...entry.easy);
+              if (entry && Array.isArray(entry.hard)) migrated.push(...entry.hard);
+            });
+          }
+          state.usedWords = migrated;
+        }
 
         // Migrera gamla strängbaserade setupPlayers till objekt med färg
         if (Array.isArray(state.setupPlayers)) {
@@ -672,37 +774,54 @@
       }
 
       if (state.settings.includeValfri) {
-        const cycle = numCats + 1;
-        if (safeScore % cycle === 0) {
+        const interval = numCats + 1;
+        const mod = safeScore % interval;
+        if (mod === 0) {
           return CATEGORIES.valfri;
         }
-        const nonValfriIndex = (safeScore - 1 - Math.floor((safeScore - 1) / cycle)) % numCats;
-        return CATEGORIES[cats[nonValfriIndex]];
+        const catId = cats[(mod - 1) % numCats];
+        return CATEGORIES[catId] || CATEGORIES.djur;
       }
 
-      return CATEGORIES[cats[(safeScore - 1) % numCats]];
+      const catId = cats[(safeScore - 1) % numCats];
+      return CATEGORIES[catId] || CATEGORIES.djur;
     }
 
-    // Drar ett oanvänt ord från en kategori & svårighetsgrad
-    function drawWord(catId, difficulty) {
-      const pool = (WORD_BANK[catId] && WORD_BANK[catId][difficulty]) || [];
+    // Drar ett oanvänt ord från WORDS utifrån kategori & poäng (3 = lätt, 5 = svårt)
+    function drawWord(catId, points) {
+      const pool = WORDS.filter(w => w.category === catId && w.points === points);
       if (pool.length === 0) return 'Överraskning';
 
-      if (!state.usedWords[catId]) {
-        state.usedWords[catId] = { easy: [], hard: [] };
+      if (!Array.isArray(state.usedWords)) {
+        state.usedWords = [];
       }
-      let used = state.usedWords[catId][difficulty] || [];
-      let available = pool.filter(w => !used.includes(w));
 
-      // Om alla ord i denna pool använts, nollställ just den poolen
+      let available = pool.filter(w => !state.usedWords.includes(w.word));
+
+      // Om alla ord i denna kategori+poäng använts, nollställ just den poolen
       if (available.length === 0) {
-        state.usedWords[catId][difficulty] = [];
+        const poolSet = new Set(pool.map(w => w.word));
+        state.usedWords = state.usedWords.filter(w => !poolSet.has(w));
         available = pool.slice();
       }
 
       const picked = available[Math.floor(Math.random() * available.length)];
-      state.usedWords[catId][difficulty].push(picked);
-      return picked;
+      state.usedWords.push(picked.word);
+      return picked.word;
+    }
+
+    function dismissLandscapeGuard() {
+      document.body.classList.add('allow-landscape');
+    }
+
+    async function tryLockPortrait() {
+      try {
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          await screen.orientation.lock('portrait');
+        }
+      } catch (e) {
+        // iOS Safari & vanliga flikar tillåter inte programmatisk låsning; CSS-overlayn fångar då liggande läge.
+      }
     }
 
     function stopTimers() {
@@ -778,14 +897,55 @@
     }
 
     function removeSetupPlayer(idx) {
-      if (state.setupPlayers.length <= 2) {
-        showToast('Det krävs minst 2 spelare');
-        return;
-      }
       state.setupPlayers.splice(idx, 1);
       if (openColorPickerIdx === idx) openColorPickerIdx = null;
+      else if (openColorPickerIdx !== null && openColorPickerIdx > idx) openColorPickerIdx--;
+
+      if (state.settings.startPlayerIndex >= state.setupPlayers.length) {
+        state.settings.startPlayerIndex = Math.max(0, state.setupPlayers.length - 1);
+      }
       saveState();
       render();
+    }
+
+    function clearSetupPlayers() {
+      if (state.setupPlayers.length === 0) return;
+      state.setupPlayers = [];
+      state.settings.startPlayerIndex = 0;
+      openColorPickerIdx = null;
+      saveState();
+      render();
+      showToast('🗑️ Alla spelare rensade');
+      const input = document.getElementById('new-player-input');
+      if (input) input.focus();
+    }
+
+    function moveSetupPlayer(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= state.setupPlayers.length) return;
+      const arr = state.setupPlayers;
+      [arr[idx], arr[target]] = [arr[target], arr[idx]];
+
+      // Följ med startmarkering och ev. öppen färgväljare
+      if (state.settings.startPlayerIndex === idx) {
+        state.settings.startPlayerIndex = target;
+      } else if (state.settings.startPlayerIndex === target) {
+        state.settings.startPlayerIndex = idx;
+      }
+      if (openColorPickerIdx === idx) openColorPickerIdx = target;
+      else if (openColorPickerIdx === target) openColorPickerIdx = idx;
+
+      saveState();
+      render();
+    }
+
+    function setStartPlayer(idx) {
+      state.settings.startPlayerMode = 'fixed';
+      state.settings.startPlayerIndex = idx;
+      saveState();
+      render();
+      const p = state.setupPlayers[idx];
+      if (p) showToast(`⭐ ${p.name} börjar matchen`);
     }
 
     function toggleCategorySelection(id) {
@@ -828,6 +988,7 @@
       }
 
       initAudio();
+      tryLockPortrait();
       stopTimers();
       cleanupCanvasObserver();
 
@@ -837,7 +998,16 @@
         score: 0,
         color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length]
       }));
-      state.currentPlayerIndex = 0;
+
+      if (state.settings.startPlayerMode === 'random') {
+        state.currentPlayerIndex = Math.floor(Math.random() * state.players.length);
+      } else {
+        state.currentPlayerIndex = Math.min(
+          Math.max(0, state.settings.startPlayerIndex || 0),
+          state.players.length - 1
+        );
+      }
+
       state.history = [];
       state.activeRound = null;
       state.winnerId = null;
@@ -847,6 +1017,12 @@
 
       saveState();
       render();
+      const starter = state.players[state.currentPlayerIndex];
+      if (starter) {
+        showToast(state.settings.startPlayerMode === 'random'
+          ? `🎲 ${starter.name} slumpades att börja!`
+          : `⭐ ${starter.name} börjar!`);
+      }
     }
 
     function setTurnView(view) {
@@ -875,8 +1051,8 @@
     }
 
     function openWordChoiceForCategory(catId) {
-      const easyWord = drawWord(catId, 'easy');
-      const hardWord = drawWord(catId, 'hard');
+      const easyWord = drawWord(catId, 3);
+      const hardWord = drawWord(catId, 5);
       canvasStrokes = [];
       drawTool = 'pen';
 
@@ -900,8 +1076,8 @@
     function swapWordPair() {
       if (!state.activeRound) return;
       const catId = state.activeRound.categoryId;
-      state.activeRound.easyWord = drawWord(catId, 'easy');
-      state.activeRound.hardWord = drawWord(catId, 'hard');
+      state.activeRound.easyWord = drawWord(catId, 3);
+      state.activeRound.hardWord = drawWord(catId, 5);
       saveState();
       render();
       showToast('🔄 Nya ord dragna!');
@@ -1298,9 +1474,19 @@
 
     function playAgainSamePlayers() {
       initAudio();
+      tryLockPortrait();
       stopTimers();
       state.players = state.players.map(p => ({ ...p, score: 0 }));
-      state.currentPlayerIndex = 0;
+
+      if (state.settings.startPlayerMode === 'random') {
+        state.currentPlayerIndex = Math.floor(Math.random() * state.players.length);
+      } else {
+        state.currentPlayerIndex = Math.min(
+          Math.max(0, state.settings.startPlayerIndex || 0),
+          state.players.length - 1
+        );
+      }
+
       state.history = [];
       state.activeRound = null;
       state.winnerId = null;
@@ -1308,6 +1494,12 @@
       canvasStrokes = [];
       saveState();
       render();
+      const starter = state.players[state.currentPlayerIndex];
+      if (starter) {
+        showToast(state.settings.startPlayerMode === 'random'
+          ? `🎲 ${starter.name} slumpades att börja!`
+          : `⭐ ${starter.name} börjar!`);
+      }
     }
 
     function goToSetup() {
@@ -1321,10 +1513,10 @@
     }
 
     function resetUsedWords() {
-      ALL_CATEGORY_IDS.forEach(id => { state.usedWords[id] = { easy: [], hard: [] }; });
+      state.usedWords = [];
       saveState();
       closeMenu();
-      showToast('🔄 Alla ord har återställts!');
+      showToast(`🔄 Alla ${WORDS.length} ord har återställts!`);
     }
 
     /* --- MENY & BEKRÄFTELSE-MODALER --- */
@@ -1354,7 +1546,7 @@
             🏠 Avsluta match &amp; gå till start
           </button>
         ` : ''}
-        <button type="button" onclick="confirmAction('Nollställ använda ord?', 'Alla 280 ord kan dyka upp igen från start.', resetUsedWords)"
+        <button type="button" onclick="confirmAction('Nollställ använda ord?', 'Alla ${WORDS.length} ord kan dyka upp igen från start.', resetUsedWords)"
           class="w-full py-3 rounded-2xl bg-stone-100 text-stone-700 font-extrabold text-sm hover:bg-stone-200 active:scale-95 transition">
           🔄 Nollställ använda ord
         </button>
@@ -1620,53 +1812,95 @@
       const catCount = selectedCats.length;
       const valfriStep = getValfriInterval();
       const canStart = state.setupPlayers.length >= 2 && catCount >= 3 && catCount <= 5;
+      const isRandomStart = state.settings.startPlayerMode === 'random';
+      const safeStartIdx = Math.min(
+        Math.max(0, state.settings.startPlayerIndex || 0),
+        Math.max(0, state.setupPlayers.length - 1)
+      );
 
       return `
         <div class="space-y-5 animate-pop">
-          <!-- Spelare -->
+          <!-- Spelare & Sittordning -->
           <section class="bg-white rounded-3xl p-4 shadow-sm border border-stone-200/70">
-            <div class="flex items-center justify-between mb-3">
-              <h2 class="text-sm font-extrabold uppercase tracking-wider text-stone-500">Spelare (${state.setupPlayers.length})</h2>
-              <span class="text-xs text-stone-400 font-medium">Minst 2 spelare</span>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 class="text-sm font-extrabold uppercase tracking-wider text-stone-500">Spelare &amp; Sittordning (${state.setupPlayers.length})</h2>
+                <p class="text-[11px] text-stone-400 font-medium">Sortera med ↑↓ • tryck ⭐ för att välja vem som börjar</p>
+              </div>
+              ${state.setupPlayers.length > 0 ? `
+                <button type="button" onclick="clearSetupPlayers()"
+                  class="px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold text-xs hover:bg-rose-100 active:scale-95 transition shrink-0">
+                  🗑️ Rensa
+                </button>
+              ` : ''}
             </div>
 
-            <div class="space-y-2 mb-3">
-              ${state.setupPlayers.map((p, idx) => `
-                <div class="rounded-2xl bg-stone-50 border border-stone-200/70 px-3 py-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                      <button type="button" onclick="toggleColorPicker(${idx})" aria-label="Välj färg"
-                        class="w-8 h-8 rounded-full text-white text-xs font-extrabold flex items-center justify-center shadow-xs shrink-0 ring-2 ring-white active:scale-95 transition"
-                        style="background-color: ${p.color}">
-                        ${escapeHtml(getInitials(p.name))}
-                      </button>
-                      <span class="font-bold text-stone-800 text-sm truncate">${escapeHtml(p.name)}</span>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      <button type="button" onclick="toggleColorPicker(${idx})"
-                        class="px-2.5 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-600 text-xs font-bold hover:bg-stone-100 active:scale-95 transition">
-                        🎨 Färg
-                      </button>
-                      <button type="button" onclick="removeSetupPlayer(${idx})" aria-label="Ta bort"
-                        class="w-8 h-8 rounded-xl bg-white border border-stone-200 text-stone-400 hover:text-rose-600 hover:border-rose-200 flex items-center justify-center font-bold text-sm active:scale-95 transition">
-                        ✕
-                      </button>
-                    </div>
-                  </div>
+            ${state.setupPlayers.length === 0 ? `
+              <div class="rounded-2xl bg-stone-50 border border-dashed border-stone-300 p-4 text-center text-xs font-semibold text-stone-400 mb-3">
+                Inga spelare tillagda än. Skriv in minst 2 namn nedan!
+              </div>
+            ` : `
+              <div class="space-y-2 mb-3">
+                ${state.setupPlayers.map((p, idx) => {
+                  const isStarter = !isRandomStart && safeStartIdx === idx;
+                  return `
+                    <div class="rounded-2xl border px-2.5 py-2 transition ${isStarter ? 'bg-amber-50/70 border-amber-300' : 'bg-stone-50 border-stone-200/70'}">
+                      <div class="flex items-center justify-between gap-1.5">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <!-- Sittordning upp/ner -->
+                          <div class="flex flex-col gap-0.5 shrink-0">
+                            <button type="button" onclick="moveSetupPlayer(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} aria-label="Flytta upp"
+                              class="w-6 h-5 rounded-md bg-white border border-stone-200 text-[10px] font-black flex items-center justify-center ${idx === 0 ? 'opacity-30 cursor-not-allowed' : 'text-stone-600 hover:bg-stone-100 active:scale-90'}">
+                              ▲
+                            </button>
+                            <button type="button" onclick="moveSetupPlayer(${idx}, 1)" ${idx === state.setupPlayers.length - 1 ? 'disabled' : ''} aria-label="Flytta ner"
+                              class="w-6 h-5 rounded-md bg-white border border-stone-200 text-[10px] font-black flex items-center justify-center ${idx === state.setupPlayers.length - 1 ? 'opacity-30 cursor-not-allowed' : 'text-stone-600 hover:bg-stone-100 active:scale-90'}">
+                              ▼
+                            </button>
+                          </div>
 
-                  ${openColorPickerIdx === idx ? `
-                    <div class="mt-2.5 pt-2.5 border-t border-stone-200/70 flex flex-wrap gap-2">
-                      ${PLAYER_COLORS.map(hex => `
-                        <button type="button" onclick="setSetupPlayerColor(${idx}, '${hex}')" aria-label="Färg ${hex}"
-                          class="w-7 h-7 rounded-full transition active:scale-90 ${p.color === hex ? 'ring-2 ring-offset-2 ring-stone-900 scale-110' : 'opacity-85 hover:opacity-100'}"
-                          style="background-color: ${hex}">
-                        </button>
-                      `).join('')}
+                          <button type="button" onclick="toggleColorPicker(${idx})" aria-label="Välj färg"
+                            class="w-8 h-8 rounded-full text-white text-xs font-extrabold flex items-center justify-center shadow-xs shrink-0 ring-2 ring-white active:scale-95 transition"
+                            style="background-color: ${p.color}">
+                            ${escapeHtml(getInitials(p.name))}
+                          </button>
+                          <div class="min-w-0">
+                            <div class="font-bold text-stone-800 text-sm truncate">${escapeHtml(p.name)}</div>
+                            ${isStarter ? `<div class="text-[10px] font-extrabold text-amber-700 leading-none mt-0.5">⭐ Börjar</div>` : ''}
+                          </div>
+                        </div>
+
+                        <div class="flex items-center gap-1 shrink-0">
+                          <button type="button" onclick="setStartPlayer(${idx})" title="Välj som startspelare" aria-label="Välj som startspelare"
+                            class="w-8 h-8 rounded-xl border text-sm flex items-center justify-center active:scale-95 transition ${isStarter ? 'bg-amber-400 border-amber-500 text-white shadow-xs' : 'bg-white border-stone-200 text-stone-400 hover:text-amber-500'}">
+                            ⭐
+                          </button>
+                          <button type="button" onclick="toggleColorPicker(${idx})" aria-label="Färg"
+                            class="w-8 h-8 rounded-xl bg-white border border-stone-200 text-stone-600 text-sm flex items-center justify-center hover:bg-stone-100 active:scale-95 transition">
+                            🎨
+                          </button>
+                          <button type="button" onclick="removeSetupPlayer(${idx})" aria-label="Ta bort"
+                            class="w-8 h-8 rounded-xl bg-white border border-stone-200 text-stone-400 hover:text-rose-600 hover:border-rose-200 flex items-center justify-center font-bold text-sm active:scale-95 transition">
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+
+                      ${openColorPickerIdx === idx ? `
+                        <div class="mt-2.5 pt-2.5 border-t border-stone-200/70 flex flex-wrap gap-2">
+                          ${PLAYER_COLORS.map(hex => `
+                            <button type="button" onclick="setSetupPlayerColor(${idx}, '${hex}')" aria-label="Färg ${hex}"
+                              class="w-7 h-7 rounded-full transition active:scale-90 ${p.color === hex ? 'ring-2 ring-offset-2 ring-stone-900 scale-110' : 'opacity-85 hover:opacity-100'}"
+                              style="background-color: ${hex}">
+                            </button>
+                          `).join('')}
+                        </div>
+                      ` : ''}
                     </div>
-                  ` : ''}
-                </div>
-              `).join('')}
-            </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
 
             <form onsubmit="event.preventDefault(); addSetupPlayer();" class="flex gap-2">
               <input id="new-player-input" type="text" maxlength="18" placeholder="Lägg till spelare..."
@@ -1676,6 +1910,21 @@
                 + Lägg till
               </button>
             </form>
+
+            <!-- Vem börjar? -->
+            <div class="mt-3.5 pt-3.5 border-t border-stone-100">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-stone-500 mb-2">Vem börjar matchen?</div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="setSetting('startPlayerMode', 'random')"
+                  class="py-2 px-3 rounded-xl font-extrabold text-xs border-2 transition active:scale-95 ${isRandomStart ? 'bg-stone-900 text-white border-stone-900' : 'bg-stone-50 text-stone-700 border-stone-200/80 hover:bg-stone-100'}">
+                  🎲 Slumpa startspelare
+                </button>
+                <button type="button" onclick="setSetting('startPlayerMode', 'fixed')"
+                  class="py-2 px-3 rounded-xl font-extrabold text-xs border-2 transition active:scale-95 ${!isRandomStart ? 'bg-stone-900 text-white border-stone-900' : 'bg-stone-50 text-stone-700 border-stone-200/80 hover:bg-stone-100'}">
+                  ⭐ Vald spelare (${state.setupPlayers[safeStartIdx] ? escapeHtml(state.setupPlayers[safeStartIdx].name) : '–'})
+                </button>
+              </div>
+            </div>
           </section>
 
           <!-- Ritläge: Papper & penna eller Rita på skärmen -->
@@ -1698,12 +1947,12 @@
             </div>
           </section>
 
-          <!-- Kategorier (Välj 3–5 av 10) -->
+          <!-- Kategorier (Välj 3–5 av 13) -->
           <section class="bg-white rounded-3xl p-4 shadow-sm border border-stone-200/70">
             <div class="flex items-center justify-between mb-2">
               <div>
                 <h2 class="text-sm font-extrabold uppercase tracking-wider text-stone-500">Kategorier (${catCount}/5)</h2>
-                <p class="text-[11px] text-stone-400 font-medium">Välj 3–5 kategorier att spela med</p>
+                <p class="text-[11px] text-stone-400 font-medium">Välj 3–5 kategorier • ${WORDS.length} ord totalt</p>
               </div>
               <button type="button" onclick="randomizeCategories()"
                 class="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs active:scale-95 transition">
@@ -1719,7 +1968,7 @@
                   <button type="button" onclick="toggleCategorySelection('${id}')"
                     class="flex items-center gap-2 px-3 py-2.5 rounded-2xl border-2 text-left transition active:scale-95 ${active ? `${cat.bgSoft} ${cat.border} shadow-xs` : 'bg-stone-50/70 border-stone-200/60 opacity-65 hover:opacity-100'}">
                     <span class="text-lg shrink-0">${cat.icon}</span>
-                    <span class="text-xs font-extrabold leading-tight truncate ${active ? cat.text : 'text-stone-600'}">${cat.name}</span>
+                    <span class="text-xs font-extrabold leading-snug ${active ? cat.text : 'text-stone-600'}">${cat.name}</span>
                   </button>
                 `;
               }).join('')}
@@ -1872,7 +2121,7 @@
                       <div class="font-extrabold text-sm text-stone-900 truncate">
                         ${escapeHtml(p.name)} ${isActive ? '<span class="text-[10px] text-amber-700 font-bold ml-1">(Tur)</span>' : ''}
                       </div>
-                      <div class="text-[11px] font-bold ${cat.text}">${cat.icon} ${cat.short}</div>
+                      <div class="text-[11px] font-bold ${cat.text}">${cat.icon} ${cat.name}</div>
                     </div>
                   </div>
                   <div class="text-right shrink-0">
@@ -1986,7 +2235,7 @@
           <div class="flex flex-wrap gap-1.5 mb-3 pb-2.5 border-b border-stone-100">
             ${activeCats.map(c => `
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${c.badge}">
-                ${c.icon} ${c.short}
+                ${c.icon} ${c.name}
               </span>
             `).join('')}
           </div>
@@ -2086,7 +2335,7 @@
 
           <div class="space-y-1.5">
             <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-extrabold ${cat.badge}">
-              ${cat.icon} ${cat.short} • ${round.selectedPoints} poäng
+              ${cat.icon} ${cat.name} • ${round.selectedPoints} poäng
             </div>
             <h2 class="text-2xl font-black text-stone-900">Ordet är dolt!</h2>
             <p class="text-sm text-stone-500 font-medium max-w-[300px] mx-auto">
@@ -2190,10 +2439,10 @@
         return `
           <div class="flex-1 flex flex-col gap-2.5">
             <!-- Topprad: Kategori & tjuvkik till vänster, tickande klocka till höger -->
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold border truncate ${cat.badge}">
-                  ${cat.icon} ${cat.short} • ${round.selectedPoints}p
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold border ${cat.badge}">
+                  ${cat.icon} ${cat.name} • ${round.selectedPoints}p
                 </span>
                 <button type="button" onclick="togglePeekWord()"
                   class="px-2.5 py-1 rounded-xl bg-white border border-stone-200 text-stone-700 font-bold text-xs shadow-xs hover:bg-stone-50 active:scale-95 transition shrink-0">
